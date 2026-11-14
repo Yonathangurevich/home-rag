@@ -94,59 +94,6 @@ test("EntryModel should return too long content", () => {
     );
 });
 
-test("EntryModel should return title required", () => {
-    const entry = {
-        id: "x",
-        title: "",
-        description: "x",
-        content: "x",
-        tags: ["test"],
-        current_version: 1,
-        created_at: new Date().toDateString(),
-        updated_at: new Date().toDateString(),
-        deleted_at: null
-    }
-    const notValidEntry = new EntryModel(entry as EntryModel);
-    assert.throws(() => notValidEntry.validate(), 
-        (err: any) => err instanceof ClientError && err.message === "title is required."
-    );
-});
-
-test("EntryModel should return description required", () => {
-    const entry = {
-        id: "x",
-        title: "x",
-        description: "",
-        content: "x",
-        tags: ["test"],
-        current_version: 1,
-        created_at: new Date().toDateString(),
-        updated_at: new Date().toDateString(),
-        deleted_at: null
-    }
-    const notValidEntry = new EntryModel(entry as EntryModel);
-    assert.throws(() => notValidEntry.validate(), 
-        (err: any) => err instanceof ClientError && err.message === "description is required."
-    );
-});
-test("EntryModel should return content required", () => {
-    const entry = {
-        id: "x",
-        title: "x",
-        description: "x",
-        content: "",
-        tags: ["test"],
-        current_version: 1,
-        created_at: new Date().toDateString(),
-        updated_at: new Date().toDateString(),
-        deleted_at: null
-    }
-    const notValidEntry = new EntryModel(entry as EntryModel);
-    assert.throws(() => notValidEntry.validate(), 
-        (err: any) => err instanceof ClientError && err.message === "content is required."
-    );
-});
-
 test("EntryModel should be ok sending 200 characters of title", () => {
     const entry = {
         id: "x",
@@ -210,6 +157,22 @@ test("EntryModel should return title required", () => {
     for (const title of ["", "   "]) {
         assert.throws(() => makeEntry({ title }).validate(),
             (err: any) => err instanceof ClientError && err.message === "title is required."
+        );
+    }
+});
+
+test("EntryModel should return description required", () => {
+    for (const description of ["", "   "]) {
+        assert.throws(() => makeEntry({ description }).validate(),
+            (err: any) => err instanceof ClientError && err.message === "description is required."
+        );
+    }
+});
+
+test("EntryModel should return content required", () => {
+    for (const content of ["", "   "]) {
+        assert.throws(() => makeEntry({ content }).validate(),
+            (err: any) => err instanceof ClientError && err.message === "content is required."
         );
     }
 });
