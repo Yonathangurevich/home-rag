@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { ClientError } from "../models/client-error";
 import { EntryModel } from "../models/entry-model";
+import { StatusCode } from "../models/enums";
 import { Dal, dal } from "../utils/dal";
 import { EmbeddingService, embeddingService } from "./embedding-service";
 import { TagService, tagService } from "./tag-service";
@@ -63,6 +65,24 @@ export class EntryService {
 
         const row = this.dal.executeGet("select * from entries where id = ?", [id]);
         return { ...row, tags: tagNames} as EntryModel;
+    }
+
+    public getEntry(id: string): EntryModel {
+        
+        // get the entry:
+        const entry = this.dal.executeGet("select * from entries where id = ? and deleted_at is null", [id]);
+
+        // throw if not founded:
+        if (!entry) {
+            throw new ClientError(StatusCode.NotFound, `ID: ${id} not founded use search_entries to find entries`);
+        }
+
+        // get all tag names for the entry
+        const tags: string[] = this.dal.executeAll(`select t.name from tags t join entry_tags et on et.tag_id = t.id where et.entry_id = ? order by t.name`, [entry.id]).map(t => t.name);
+
+        // return the full entry:
+        return { ...entry, tags } as EntryModel;
+
     }
 
 }

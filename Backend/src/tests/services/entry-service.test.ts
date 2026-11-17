@@ -5,6 +5,7 @@ import { EntryService } from "../../services/entry-service";
 import { TagService } from "../../services/tag-service";
 import { Dal } from "../../utils/dal";
 import { ClientError } from "../../models/client-error";
+import { StatusCode } from "../../models/enums";
 
 function setup(embedDocument: EmbeddingService["embedDocument"] = async () => new Float32Array(768).fill(0.1)) {
     
@@ -25,7 +26,7 @@ function setup(embedDocument: EmbeddingService["embedDocument"] = async () => ne
         .map(t => dal.executeGet(`select count(*) as c from ${t}`).c);
     
     // return dal, entryService and counts:
-    return { dal, service, counts };
+    return { dal, service, counts, tagService };
 }
 
 const input = { title: "T", description: "D", content: "    exact\ncontent  ", tags: ["prompt"] };
@@ -99,4 +100,34 @@ test("saveEntry rolls back when an insert fails", async () => {
     const { service, counts } = setup(async () => new Float32Array(3));
     await assert.rejects(service.saveEntry(input));
     assert.deepEqual(counts(), [0,0,0,0]);
+});
+
+test("getEntry round trip tricky content", async () => {
+    const { service } = setup();
+    const content = " line1\r\n\tline2 \n\nשלום 🚀 \n";
+    const saved = await service.saveEntry({...input, content });
+    assert.equal(service.getEntry(saved.id).content, content);
+});
+
+test("getEntry unknown id 404", async () => {
+    const { service } = setup();
+    assert.throws(() => service.getEntry("nope"),
+        (err: any) => err instanceof ClientError && err.status === StatusCode.NotFound
+    );
+});
+
+test("getEntry deleted id will return 404", async () => {
+    const { service, dal } = setup();
+    const entry = await service.saveEntry(input);
+    dal.executeRun("update entries set deleted_at = datetime('now') where id = ?", [entry.id]);
+    assert.throws(() => service.getEntry(entry.id),
+        (err: any) => err instanceof ClientError && err.status === StatusCode.NotFound
+    );
+});
+
+test("getEntry returns all tags, sorted", async () => {
+    const { service, tagService } = setup();
+    tagService.addTag("code-template");
+    const saved = await service.saveEntry({...input, tags: ["prompt", "code-template"]});    
+    assert.deepEqual(service.getEntry(saved.id).tags, ["code-template", "prompt"]);
 });
