@@ -1,0 +1,181 @@
+# MILESTONES: Home RAG
+
+> Based on the approved [PRD.md](PRD.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
+> Only the **current** milestone is broken into detailed tasks. Later milestones get their tasks when we reach them.
+> Time estimates are rough.
+
+## Roadmap
+
+| # | Milestone | Deliverable | Depends on |
+|---|---|---|---|
+| M1 ✅ | Foundation | The app boots, creates the final schema, warms up the model (text-only), and has transactions and tests | none |
+| M2 ✅ | Tags, end to end over MCP | The first real tools, `list_tags` and `add_tag`, callable from MCP Inspector over HTTP with a bearer token | M1 |
+| **M3** | **Save, get, search** | `save_entry`, `get_entry`, `search_entries` (with the tag filter) | M2 |
+| M4 | Update and versions | `update_entry`, `list_versions`, `get_version`, `restore_version`, all atomic | M3 |
+| M5 | Delete and list | `delete_entry` (soft), `list_entries`. The full MVP toolset. | M4 |
+| M6 | Docker on the NAS | Container running on the NAS, data on a volume, Claude Code connected over LAN/VPN | M5 |
+| M7 | Real-use tuning | Tool descriptions tuned from real use, logging reviewed, open issues closed | M6 |
+
+Why this order:
+- **M2** is the first *vertical slice*. It's a tiny feature (tags), but it goes through every layer: MCP → service → DAL → DB, plus auth. Every later milestone is "more tools on a path that already works".
+- **Docker comes after the tools** because its risks (image, volume, NAS) don't change the code design. The design decisions that affect Docker (`DATA_DIR`, the cache folder) are made in M1.
+
+---
+
+## Milestone 1: Foundation ✅ (completed 2026-10-23)
+
+**Goal:** a clean project that starts up correctly with the final schema, a reliable embedding service, a transaction helper, and a working test setup.
+
+**Why it matters:** every later milestone writes entries, and writing entries depends on four things built here:
+- the schema;
+- atomic transactions;
+- correctly formatted embeddings;
+- a way to test without running the real model.
+
+**Dependencies:** none.
+
+**Deliverable:** `npx tsx src/app.ts` does all of this:
+- creates `data/rag.db` with the final schema;
+- loads the model (text-only, cached in `data/models`);
+- prints the sqlite-vec version, the vector length (768) and "ready";
+- `npm test` passes.
+
+**Acceptance criteria:**
+- [x] No unused dependencies or template files are left.
+- [x] All paths come from config (`DATA_DIR`), with nothing hard-coded to `src/assets`.
+- [x] The schema matches ARCHITECTURE.md section 3: no collections, `deleted_at` added, WAL mode.
+- [x] A failure inside `dal.transaction()` rolls everything back. Shown by a test.
+- [x] The model loads text-only from `data/models`, and nothing goes into `node_modules/.cache`.
+- [x] `embedQuery` uses `task: search result | query:`. `embedDocument` uses `title: … | text: …`. Both return `Float32Array(768)`.
+- [x] A failed model load can be retried.
+- [x] `npm test` runs and passes.
+
+**Tasks:**
+- [x] **1.1** Remove unused dependencies and template files (10 min)
+- [x] **1.2** Config: `DATA_DIR`, `dbPath`, `modelCacheDir` from env (10 min)
+- [x] **1.3** Move and rewrite `schema.sql` to the final schema (15 min)
+- [x] **1.4** DAL: take the DB path as a parameter, load the schema from its new location, enable WAL (10 min)
+- [x] **1.5** DAL: `transaction(fn)` helper (10 min)
+- [x] **1.6** Test setup: `node:test` + `npm test`, then a first test that proves the transaction rollback (15 min)
+- [x] **1.7** Embedding: cache in `modelCacheDir` + text-only loading (15 min)
+- [x] **1.8** Embedding: fix the query prefix, add `embedDocument`, return `Float32Array` (10 min)
+- [x] **1.9** Embedding: retry after a failed load + `warmUp()` (10 min)
+- [x] **1.10** `app.ts`: startup sequence (warm up → print versions → "ready") (10 min)
+
+**Verification:**
+- `rm -rf data && npx tsx src/app.ts`: the first run downloads the model to `data/models`; the second run starts with no download.
+- `npm test` is green.
+
+**Learning topics:**
+- *Must understand now:* transactions (BEGIN/COMMIT/ROLLBACK), and why `await` inside one is dangerous; environment-based config.
+- *Useful later:* SQLite WAL mode, how ONNX models are split into files.
+
+**References:**
+- [SQLite transactions](https://www.sqlite.org/lang_transaction.html)
+- [node:sqlite](https://nodejs.org/api/sqlite.html)
+- [node:test](https://nodejs.org/api/test.html)
+- [Transformers.js env settings](https://huggingface.co/docs/transformers.js/api/env)
+
+---
+
+## Milestone 2: Tags, end to end over MCP ✅ (completed 2026-10-30)
+
+**Goal:** a running MCP server on `POST /mcp`, protected by a bearer token, with the first two real tools: `list_tags` and `add_tag`.
+
+**Why it matters:** this is the first *vertical slice*: an agent's call goes through every layer (HTTP → auth → MCP tool → service → DAL → SQLite) and back. Every later milestone only adds tools to this working path.
+
+**Dependencies:** M1.
+
+**Deliverable:** with the app running, MCP Inspector (and then Claude Code) connects with the token, sees `list_tags` and `add_tag`, and can call them.
+
+**Acceptance criteria:**
+- [x] The app refuses to start without `MCP_TOKEN`.
+- [x] `GET /health` answers without a token. `POST /mcp` without a valid token gets `401`.
+- [x] Tag names are trimmed and lower-cased, and must be kebab-case (`code-template`). Anything else is rejected with a readable message.
+- [x] `add_tag` is idempotent: adding an existing name returns it, not an error.
+- [x] Services get their `Dal` through the constructor, and tag-service tests run on `:memory:`.
+- [x] A `ClientError` thrown in a service reaches the agent as a tool error (`isError: true`) with its message. Other errors are logged and reach the agent as "Internal error".
+- [x] Every tool call is logged as one line: tool name, duration, ok/error.
+- [x] Claude Code is connected and has called both tools.
+
+**Tasks:**
+- [x] **2.1** Install the MCP SDK; add `MCP_TOKEN` to `.env` and config; refuse to start without it (10 min)
+- [x] **2.2** HTTP server: `createMcpExpressApp()`, `GET /health`, stateless `POST /mcp` with an empty MCP server; `app.ts` listens after "ready" (15 min)
+- [x] **2.3** Auth middleware: bearer token checked with `crypto.timingSafeEqual`, only on `/mcp` (15 min)
+- [x] **2.4** Tag name rules: pure `normalizeTagName()` + unit tests (10 min)
+- [x] **2.5** `TagService` with an injected `Dal`: `listTags()` and `addTag()` (idempotent) + tests on `:memory:` (15 min)
+- [x] **2.6** Tools layer: register `list_tags` and `add_tag` (zod input, clear descriptions) + one helper that turns results and errors into MCP responses (15 min)
+- [x] **2.7** Per-call logging inside that helper (10 min)
+- [x] **2.8** End to end: MCP Inspector, then `claude mcp add` and real calls from Claude Code (10 min)
+
+**Verification:**
+- `npm test` green (tag rules + tag service).
+- `curl` without a token → 401; `/health` → 200.
+- Inspector: both tools listed; `add_tag("Code Template ")` → `code-template`; `add_tag("bad name!")` → readable tool error.
+
+**Learning topics:**
+- *Must understand now:* what MCP is (tools, JSON-RPC, transports); HTTP status codes and headers; middleware; dependency injection (passing the `Dal` in).
+- *Useful later:* timing attacks; idempotency; structured logging.
+
+**References:**
+- [MCP specification: transports](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports)
+- [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk)
+- [MCP Inspector](https://github.com/modelcontextprotocol/inspector)
+- [Claude Code: connecting MCP servers](https://docs.claude.com/en/docs/claude-code/mcp)
+
+## Milestone 3: Save, get, search
+
+**Goal:** an agent can save an entry and find it again by meaning, getting back the exact content.
+
+**Why it matters:** this is the core of the product. Everything after it (update, versions, delete) changes entries that this milestone creates.
+
+**Dependencies:** M2 (tags, tools layer, `toolLogger.run`).
+
+**Deliverable:** from Claude Code: "save this as a template" → `save_entry`; later "find my X template" → `search_entries` → `get_entry` returns the content byte for byte.
+
+**Acceptance criteria:**
+- [ ] `save_entry` validates input, requires ≥1 **existing** tag (unknown tags → readable error naming them and pointing to `add_tag`), embeds title + description + tags, and writes entry + tag links + version 1 + vector in **one** transaction.
+- [ ] If embedding or any insert fails, nothing is written.
+- [ ] `get_entry` returns the content exactly as saved (newlines, unicode, trailing spaces). Unknown id → readable "not found".
+- [ ] `search_entries` returns metadata + score (no content), default 5 / max 20, optional tag filter that is exact (AD-6).
+- [ ] Services get `Dal` **and** the embedder injected; service tests use a fake embedder (no model) on `:memory:`.
+- [ ] Real use: a saved entry is found in the top 5 for a natural-language request.
+
+**Tasks:**
+- [x] **3.1** Clean up the WIP: remove `snippet-*`, rewrite `entries-model.ts` to match the schema (no `collection_id`) (10 min)
+- [x] **3.2** `TagService.resolveTags(names)`: normalize, de-duplicate, require ≥1, reject unknown names in one readable error + tests (15 min)
+- [x] **3.3** Entry input rules: required title/description/content, length limits, content ≤ ~1 MB, as a pure function + tests (10 min)
+- [x] **3.4** `EntryService` with injected `Dal` + embedder; `saveEntry()` per AD-3 (embed first, then one sync transaction) + tests with a fake embedder, incl. "nothing written on failure" (15 min)
+- [x] **3.5** `getEntry(id)`: content + tags + version; not found / deleted → `ClientError` 404; round-trip test with tricky content (15 min)
+- [ ] **3.6** `searchEntries(query, tag?, limit?)`: KNN, optional tag filter (`IN` subquery), score = 1 − distance, limits; tests with hand-made vectors (15 min)
+- [ ] **3.7a** Raise the HTTP body limit: `createMcpExpressApp` always applies `express.json()` with the 100 KB default and has no option to change it, so a large `save_entry` would get a 413 before reaching validation; test with a body over 100 KB (15 min)
+- [ ] **3.7b** Register `save_entry`, `get_entry`, `search_entries` with agent-ready descriptions (15 min)
+- [ ] **3.8** End to end with the real model from Claude Code: save 3–5 real items, search in plain language, check top-5 hits; note what to tune (15 min)
+
+**Verification:**
+- `npm test` green (no model loaded in tests).
+- Claude Code: save → search → get round trip; the app log shows one line per call.
+
+**Learning topics:**
+- *Must understand now:* why we embed **before** the transaction (AD-3); KNN and cosine distance; injecting a fake instead of the real model.
+- *Useful later:* UUIDs vs integer ids; recall vs precision when filtering a KNN search.
+
+**References:**
+- [sqlite-vec KNN queries](https://alexgarcia.xyz/sqlite-vec/features/knn.html)
+- [EmbeddingGemma model card](https://huggingface.co/google/embeddinggemma-2)
+
+## Milestone 4: Update and versions
+- **Goal:** the full versioning rules from the PRD.
+- **Acceptance:** an update creates version n+1; an old version can be read exactly; a restore creates a new version; an update that fails partway changes nothing.
+
+## Milestone 5: Delete and list
+- **Goal:** the MVP toolset is complete.
+- **Acceptance:** a deleted entry is hidden from search, list and get, and its rows still exist; `list_entries` filters by tag.
+
+## Milestone 6: Docker on the NAS
+- **Goal:** the service runs on the NAS 24/7.
+- **Acceptance:** survives a container restart and a NAS reboot; data persists; Claude Code connects from the LAN and over the VPN.
+
+## Milestone 7: Real-use tuning
+- **Goal:** good search quality in daily use.
+- **Acceptance:** after a week of real use, the tool descriptions are adjusted and the known issues are closed or deliberately deferred.

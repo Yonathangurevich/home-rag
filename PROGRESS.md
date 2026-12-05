@@ -1,0 +1,58 @@
+# PROGRESS: Home RAG
+
+## Current Status
+- **Phase:** 4, Guided implementation. PRD and ARCHITECTURE approved (2026-10-16).
+- **Milestone 1 (Foundation): ✅ completed 2026-10-23.**
+- **Milestone 2 (Tags, end to end over MCP): ✅ completed 2026-10-30.**
+- **Current:** Milestone 3, **Task 3.6**: `searchEntries(query, tag?, limit?)`.
+- **M3 done so far:** 3.1 (snippet/collections WIP and old `entries-service.ts` removed; plain `EntryModel` in `models/entry-model.ts` matching the schema + `tags: string[]`); 3.2 (`TagService.resolveTags`: normalize, de-duplicate, require ≥1, one error naming all unknown tags); 3.3 (zod rules + instance `validate()` on `EntryModel`, the user's choice; whitespace "required" tests for all three fields); 3.4 (`EntryService(dal, tagService, embedder)`, `saveEntry` per AD-3; 8 tests with a fake embedder via `setup()`: return value, 4 tables, version snapshot, clean tag names, unknown tag / blank title reject, model failure and wrong-size vector write nothing). Mutation check: without the transaction, the rollback test shows `[1, 1, 1, 0]`. 3.5 (`getEntry(id)`: filters `deleted_at is null`, tags via JOIN sorted by name, missing/deleted → 404 `ClientError`; 4 tests: tricky-content round trip, sorted tags, unknown id, deleted id). `npm test`: 48 pass.
+- **Optional:** end `saveEntry` with `return this.getEntry(id)`. **3.4 leftovers:** remove the no-op `assert.doesNotThrow(() => entry)`; add the `calls` counter to the blank-title test.
+- **M2 summary:** (token config, HTTP server, auth middleware, `tagService.normalizeTag`, `TagService(dal)` with `getAllTags` (sorted) + idempotent `addTag` on `:memory:`, tools `list_tags`/`add_tag` via async `toolLogger.run` (AD-8), verified with curl `tools/list` + `add_tag("bad name!")`; one log line per call `tool=… status=ok|client_error|internal_error ms=…`, no arguments logged). `npm test`: 20 pass. 2.8: MCP Inspector checks all passed; Claude Code (`claude mcp add`, local scope) called `list_tags`, then `add_tag("prompt")` unprompted, picking the name from the description's example.
+
+## Decisions Made
+| Decision | Choice |
+|---|---|
+| Consumer | MCP server for AI agents; no REST API |
+| Embedded text | title + description + tags; content is never embedded |
+| Grouping | tags only, managed list; collections dropped for the MVP |
+| Who writes metadata | the calling agent; the backend calls no LLM |
+| Hosting | Docker on a UGREEN NAS (x86_64, 8 GB RAM), Streamable HTTP |
+| Access | LAN + VPN only, with a static bearer token |
+| Versions | list, get and restore; a restore creates a new version |
+| Delete | soft delete |
+| Search results | metadata only; `get_entry` returns the content |
+| Embedding model | EmbeddingGemma 2 (`onnx-community/embeddinggemma-2-ONNX`), q8, 768 dims, text-only |
+| Prompt formats | query `task: search result \| query: …`; document `title: … \| text: {description} Tags: …` |
+| Architecture | approved, see ARCHITECTURE.md AD-1 to AD-8 |
+
+## Completed Work
+### M1: Foundation (2026-10-23)
+- **Config** (`utils/app-config.ts`): `DATA_DIR` (default `Backend/data`), `dbPath`, `modelCacheDir`, `PORT`, `embeddingDimensions`.
+- **DAL** (`utils/dal.ts`):
+  - `new Dal(path)`, with `:memory:` for tests;
+  - foreign keys + WAL; schema loaded from `src/db/schema.sql`;
+  - `executeRun`/`Get`/`All`; `transaction(fn)`, which rolls back and rethrows the original error.
+- **Schema** (`db/schema.sql`): `entries` (with `deleted_at`), `tags`, `entry_tags`, `entry_versions`, and `entry_vectors` (vec0, 768, cosine).
+- **Embedding** (`services/embedding-service.ts`):
+  - text-only EmbeddingGemma 2, cached in `data/models`;
+  - pure `buildQueryText` / `buildDocumentText`;
+  - `embedQuery` / `embedDocument` return `Float32Array`;
+  - a failed load is retried on the next call;
+  - `warmUp()` checks the dims and returns the load time in ms.
+- **Startup** (`app.ts`): DB → warm up → "Ready". Exits with 1 on failure. Verified offline (fails clearly) and online (~3 s).
+- **Tests:** `npm test` = `tsc --noEmit` + `node:test`. 5 tests: dal rollback/commit, the 2 prompt formats, and the retry. The rollback and retry tests were mutation-checked.
+
+## Known Issues and Follow-ups
+- Optional cleanups from the 1.10 review:
+  - remove the no-op `.catch(err => { throw err })` and the dead `sqlVersion.length` check in `app.ts`;
+  - use `${appConfig.embeddingDimensions}` in the `warmUp` error.
+- Importing `dal.ts` opens the real DB (the singleton `dal`). Harmless in tests. Revisit when services get their `Dal` injected (M2.5).
+- Old model cache in `node_modules/@huggingface/transformers/.cache` (1.2 GB) can be deleted.
+
+- `.env`: CRLF line endings, quotes and spaces around `=`. Rewrite as `KEY=value` with LF before M6 (Docker `env_file`).
+- Tool code lives in `src/tools/` (`mcp-server.ts`, `tag-tools-register.ts`, `tool-logger.ts`).
+
+- Wrong token in Inspector shows "Dynamic Client Registration rejected (404 /register)": our 401 makes the client try OAuth, which we don't offer. Expected; optional `WWW-Authenticate: Bearer` header still pending.
+
+## Blockers
+- None.

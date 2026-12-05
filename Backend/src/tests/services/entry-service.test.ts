@@ -7,7 +7,16 @@ import { Dal } from "../../utils/dal";
 import { ClientError } from "../../models/client-error";
 import { StatusCode } from "../../models/enums";
 
-function setup(embedDocument: EmbeddingService["embedDocument"] = async () => new Float32Array(768).fill(0.1)) {
+function vec(...values: number[]): Float32Array {
+    const v = new Float32Array(768);
+    v.set(values);
+    return v;
+}
+
+function setup(
+    embedDocument: EmbeddingService["embedDocument"] = async () => new Float32Array(768).fill(0.1),
+    embedQuery: EmbeddingService["embedQuery"] = async () => vec(1)
+) {
     
     // new memory dal connection:
     const dal = new Dal(":memory:");
@@ -19,7 +28,7 @@ function setup(embedDocument: EmbeddingService["embedDocument"] = async () => ne
     tagService.addTag("prompt");
     
     // new entry service:
-    const service = new EntryService(dal, tagService, { embedDocument });
+    const service = new EntryService(dal, tagService, { embedDocument, embedQuery });
     
     // count each table:
     const counts = () => ["entries", "entry_tags", "entry_versions", "entry_vectors"]
@@ -130,4 +139,14 @@ test("getEntry returns all tags, sorted", async () => {
     tagService.addTag("code-template");
     const saved = await service.saveEntry({...input, tags: ["prompt", "code-template"]});    
     assert.deepEqual(service.getEntry(saved.id).tags, ["code-template", "prompt"]);
+});
+
+// need to done all of the test - this test doesn't count:
+test("searchEntries", async () => {
+    const vectors: Record<string, Float32Array> = { A: vec(1,0), B: vec(0,1), C: vec(1,1) };
+    const { service } = setup(async (title) => vectors[title], async () => vec(0,1));
+    for (const title of ["A", "B", "C"]) {
+        await service.saveEntry({ ...input, title });
+    }
+    await service.searchEntries("wwwwww", undefined, 3);
 });

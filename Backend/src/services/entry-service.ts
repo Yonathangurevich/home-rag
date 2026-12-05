@@ -5,14 +5,23 @@ import { StatusCode } from "../models/enums";
 import { Dal, dal } from "../utils/dal";
 import { EmbeddingService, embeddingService } from "./embedding-service";
 import { TagService, tagService } from "./tag-service";
+import { TagModel } from "../models/tag-model";
+
+type SearchEntryModel = {
+    id: string;
+    title: string;
+    description: string;
+    tags: string[];
+    distance: number;
+}
 
 export class EntryService {
 
     private dal: Dal;
     private tagService: TagService;
-    private embedder: Pick<EmbeddingService, "embedDocument">;
+    private embedder: Pick<EmbeddingService, "embedDocument" | "embedQuery">;
     
-    public constructor(dal: Dal, tagService: TagService, embedder: Pick<EmbeddingService, "embedDocument">) {
+    public constructor(dal: Dal, tagService: TagService, embedder: Pick<EmbeddingService, "embedDocument" | "embedQuery">) {
         this.dal = dal;
         this.tagService = tagService;
         this.embedder = embedder;
@@ -85,6 +94,78 @@ export class EntryService {
 
     }
 
+    public async searchEntries(query: string, tag?: string, limit = 5): Promise<SearchEntryModel[]> {
+        
+        // validate query:
+        if (!query.trim()) {
+            throw new ClientError(StatusCode.UnprocessableContent, "query is required");
+        }
+
+        // validate limit:
+        if (!Number.isInteger(limit) || limit < 1 || limit > 20) {
+            throw new ClientError(StatusCode.UnprocessableContent, "limit is integer between 1 and 20");
+        }
+        
+        let resolvedTag: TagModel[];
+        if (tag) {
+            resolvedTag = this.tagService.resolveTags([tag]);
+        }
+        
+        // embed the query:
+        const vector = await this.embedder.embedQuery(query);
+
+        
+        // resolve tags if exists & KKN:
+        const results: { entry_id: string, distance: number }[] = tag ? this.dal.executeAll(
+            "select entry_id, distance from entry_vectors where embedding match ? and k = ? and entry_id in (select et.entry_id from entry_tags et join tags t on t.id = et.tag_id where t.name = ?)", 
+            [vector, limit, resolvedTag![0].name]
+        ) : this.dal.executeAll(
+            "select entry_id, distance from entry_vectors where embedding match ? and k = ?",
+            [vector, limit]
+        );
+        
+        // if empty return empty array:
+        if (results.length === 0) {
+            return [];
+        }
+        
+        // create placeholder by the size of the results:
+        const placeholders = results.map(() => "?").join(", ");
+        
+        // get metadata for each of the entry_ids:
+        const metadata: {id: string, title: string, description: string}[] = this.dal.executeAll(`select id, title, description from entries where id in (${placeholders}) and deleted_at is null`, results.map(i => i.entry_id));
+        
+        const finalResults: SearchEntryModel[] = [];
+
+        // push final results:
+        for (const r of results) {
+            const meta = metadata.find(m => m.id === r.entry_id);
+
+            if (!meta) {
+                continue;
+            }
+
+            finalResults.push({
+                id: meta.id,
+                title: meta.title,
+                description: meta.description,
+                tags: this.getTagNames(meta.id),
+                distance: r.distance - 1
+            });
+        }
+
+        // return final results:
+        return finalResults;
+        
+    }
+
+    // get tag names by entry id:
+    private getTagNames(entryId: string): string[] {
+        return this.dal.executeAll(
+            "select t.name from tags t join entry_tags et on et.tag_id = t.id where et.entry_id = ? order by t.name", [entryId]
+        ).map(t => t.name);
+    }
+    
 }
 
 export const entryService = new EntryService(dal, tagService, embeddingService);
