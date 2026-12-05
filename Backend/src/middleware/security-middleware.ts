@@ -6,9 +6,20 @@ import { errorMessages } from "../utils/error-messages";
 
 class SecurityMiddleware {
 
+    // passed unbound to express routes, so no `this` here:
     public verifyToken(request: Request, response: Response, next: NextFunction): void {
-        const token = request.headers.authorization;
-        if (!cyber.isValideBearer(token, appConfig.mcpToken)) {
+        const key = cyber.getKey(request.headers.authorization, request.headers["x-api-key"]);
+        if (!cyber.isValidKey(key, appConfig.mcpToken)) {
+            response.status(StatusCode.Unauthorized).json(errorMessages.error401());
+            return;
+        }
+        next();
+    }
+
+    // passed unbound to express routes, so no `this` here (not wired to a route yet):
+    public verifyIngestToken(request: Request, response: Response, next: NextFunction): void {
+        const key = cyber.getKey(request.headers.authorization, request.headers["x-api-key"]);
+        if (!cyber.isValidKey(key, appConfig.ingestToken)) {
             response.status(StatusCode.Unauthorized).json(errorMessages.error401());
             return;
         }

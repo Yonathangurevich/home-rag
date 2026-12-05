@@ -22,6 +22,9 @@ class AppConfig {
 
     public readonly mcpToken = process.env.MCP_TOKEN || "";
 
+    // key for POST /api/docs/pages, LAN only, never the MCP key:
+    public readonly ingestToken = process.env.INGEST_TOKEN || "";
+
     public readonly host = process.env.HOST || "127.0.0.1";
 
     // body limit for POST /mcp (content is up to 1 MB, JSON escaping can grow it several times):

@@ -14,6 +14,17 @@ class StartChecker {
                 MCP_TOKEN is missing or too short (min 32 chars).... Generate one with: openssl rand -hex 32
             `);
         }
+
+        const ingestToken = appConfig.ingestToken;
+        if (ingestToken.length < 32) {
+            throw new Error(`
+                INGEST_TOKEN is missing or too short (min 32 chars).... Generate one with: openssl rand -hex 32
+            `);
+        }
+
+        if (ingestToken === mcpToken) {
+            throw new Error("INGEST_TOKEN must be different from MCP_TOKEN.");
+        }
         
         // check the sqlite connection:
         const sqlVersion = dal.checkVecVersion();

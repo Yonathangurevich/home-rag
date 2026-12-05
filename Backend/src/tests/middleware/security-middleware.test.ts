@@ -64,6 +64,38 @@ test("POST /mcp with right Bearer token", async (t) => {
     assert.equal(response.status, 200);
 });
 
+test("POST /mcp with the right X-API-KEY is accepted", async (t) => {
+    const app = await spawnApp();
+    t.after(() => app.close());
+
+    const response = await fetch(`${app.url}/mcp`, {
+        method: "POST",
+        headers: {
+            "X-API-KEY": appConfig.mcpToken,
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream",
+        },
+        body: JSON.stringify({
+            jsonrpc: "2.0", id: 1, method: "initialize",
+            params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "0" } },
+        }),
+    });
+    assert.equal(response.status, 200);
+});
+
+test("POST /mcp with the ingest key returns 401", async (t) => {
+    const app = await spawnApp();
+    t.after(() => app.close());
+
+    const response = await fetch(`${app.url}/mcp`, {
+        method: "POST",
+        headers: {
+            "Authorization": `Bearer ${appConfig.ingestToken}`,
+        }
+    });
+    assert.equal(response.status, 401);
+});
+
 test("GET /mcp with right Bearer token", async (t) => {
     const app = await spawnApp();
     t.after(() => app.close());
