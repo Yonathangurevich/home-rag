@@ -43,3 +43,45 @@ CREATE VIRTUAL TABLE IF NOT EXISTS entry_vectors USING vec0(
     entry_id      TEXT PRIMARY KEY,                     -- = entries.id
     embedding     FLOAT[768] distance_metric=cosine     -- appConfig.embeddingDimensions = 768
 );
+
+-- Documentation sources (ARCHITECTURE AD-9, AD-10):
+
+CREATE TABLE IF NOT EXISTS doc_sources (
+    id         INTEGER PRIMARY KEY,
+    name       TEXT    NOT NULL UNIQUE,                 -- e.g. "tiktok-business-api"
+    created_at TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS doc_pages (
+    id           INTEGER PRIMARY KEY,
+    source_id    INTEGER NOT NULL REFERENCES doc_sources(id) ON DELETE CASCADE,
+    slug         TEXT    NOT NULL,
+    url          TEXT    NOT NULL,
+    title        TEXT    NOT NULL,
+    content_hash TEXT    NOT NULL,                     -- sha256 of the sent page, used to skip unchanged pages
+    scraped_at   TEXT    NOT NULL,
+    updated_at   TEXT    NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (source_id, slug)
+);
+
+CREATE TABLE IF NOT EXISTS doc_chunks (
+    id       INTEGER PRIMARY KEY,
+    page_id  INTEGER NOT NULL REFERENCES doc_pages(id) ON DELETE CASCADE,
+    ordinal  INTEGER NOT NULL,                         -- position in the page, from 0
+    heading  TEXT    NOT NULL,
+    content  TEXT    NOT NULL,
+    embedded INTEGER NOT NULL DEFAULT 0,               -- 0 = waiting for the embed worker, 1 = vector stored
+    UNIQUE (page_id, ordinal)
+);
+
+CREATE INDEX IF NOT EXISTS idx_doc_chunks_pending ON doc_chunks(embedded);
+
+-- rowid = doc_chunks.id. Rows are written and deleted explicitly by the ingest
+-- service (virtual tables do not cascade):
+CREATE VIRTUAL TABLE IF NOT EXISTS doc_chunks_fts USING fts5(heading, content);
+
+-- One embedding per doc chunk (sqlite-vec). Same 768-dim cosine setup as entry_vectors:
+CREATE VIRTUAL TABLE IF NOT EXISTS doc_chunk_vectors USING vec0(
+    chunk_id      INTEGER PRIMARY KEY,                 -- = doc_chunks.id
+    embedding     FLOAT[768] distance_metric=cosine    -- appConfig.embeddingDimensions = 768
+);
