@@ -178,8 +178,8 @@ Why this order:
 - **Acceptance:**
   - [x] EmbeddingGemma 2's maximum input length is checked, and the 6,000-character chunk limit is confirmed or changed (first task, before code). `max_position_embeddings` = 262,144 (sliding window 512), so 6,000 characters (~1,500 tokens) is far from truncation. Confirmed.
   - [x] `chunkPage` is pure and unit-tested on real saved TikTok pages: headings split, code stays with its section, the 249K-char page is split, empty sections dropped.
-  - [ ] Ingest is per-page atomic: a forced failure mid-page leaves the old page intact (counts of all 4 doc tables checked).
-  - [ ] Re-sending an unchanged page writes nothing; a changed page leaves no orphan FTS or vector rows (R-6).
+  - [x] Ingest is per-page atomic: a forced failure mid-page leaves the old page intact (counts of all 4 doc tables checked).
+  - [x] Re-sending an unchanged page writes nothing; a changed page leaves no orphan FTS or vector rows (R-6).
   - [ ] The worker embeds queued chunks, resumes after a restart, and discards a vector whose chunk was replaced meanwhile.
   - [ ] `POST /api/docs/pages` needs `INGEST_TOKEN` (not `MCP_TOKEN`), rejects bad pages one by one, accepts a 5 MB body.
 - **Tasks** (each ends with `npm test` green and one commit `M4.<n> done: …`):
@@ -188,7 +188,7 @@ Why this order:
   - [x] **4.3** `DocPageModel` + zod rules for a sent page (title, slug, url, scrapedAt, `blocks[]` not empty, known block types) + tests, incl. a page with no blocks rejected (R-9) (10 min)
   - [x] **4.4** Pure `chunkPage(page)`, part 1: new chunk at each heading of level ≤ 2, code blocks fenced inside their section, empty sections dropped, no headings → one chunk. Tests on small hand-made pages (15 min)
   - [x] **4.5** `chunkPage`, part 2: sections > 6,000 chars split at block boundaries; one block > 6,000 chars split at line boundaries. Tests on 2–3 real TikTok pages copied into `src/tests/fixtures/`, incl. the 249K-char page: every chunk ≤ 6,000, no text lost (15 min)
-  - [ ] **4.6** `DocsIngestService.ingestPage(sourceId, page)` per AD-10 step 1: hash equal → `unchanged`, nothing written; else one transaction: delete old vectors, FTS rows, chunks → upsert page, insert chunks (`embedded = 0`) + FTS rows. Tests count all 4 doc tables: insert, unchanged, changed (no orphans, R-6), forced failure mid-page leaves the old page intact (15 min)
+  - [x] **4.6** `DocsIngestService.ingestPage(sourceId, page)` per AD-10 step 1: hash equal → `unchanged`, nothing written; else one transaction: delete old vectors, FTS rows, chunks → upsert page, insert chunks (`embedded = 0`) + FTS rows. Tests count all 4 doc tables: insert, unchanged, changed (no orphans, R-6), forced failure mid-page leaves the old page intact (15 min)
   - [ ] **4.7** `ingestBatch(sourceName, pages)`: creates the source if new, validates each page, rejects bad ones alone with a reason, returns `{ inserted, updated, unchanged, rejected }` + tests (10 min)
   - [ ] **4.8** `buildChunkText(pageTitle, heading, content)` (pure, `title: {page} > {heading} | text: {content}`) + `embedChunk` in `EmbeddingService`; `DocsEmbedWorker.processNext()` per AD-10 step 2 (pick one `embedded = 0`, embed outside the transaction, then check the chunk still exists, insert vector, set `embedded = 1`). Tests with a fake embedder: embeds one, returns false when the queue is empty, discards the vector when the chunk was replaced meanwhile (15 min)
   - [ ] **4.9** Worker loop started in `app.ts` after warm-up: one chunk at a time, waits when the queue is empty, a failed embed is logged and retried later (never crashes the app). Test: 3 queued chunks → all embedded; a failing embed leaves the chunk at `embedded = 0` (15 min)
