@@ -16,7 +16,8 @@ class DocsToolsRegister {
             "limit is 1-20, default 8. " +
             "Returns [{ chunkId, source, pageTitle, heading, url, snippet, score }] best first; " +
             "the snippet is only a short excerpt, so call get_doc_chunk with the chunkId before answering. " +
-            "When you answer, cite the url. If no result is about the question, say the docs do not cover it instead of guessing.",
+            "When you answer, cite the url. If no result is about the question, say it is not in the indexed docs " +
+            "(the scraped copy can be incomplete, so do not claim the official docs lack it) instead of guessing.",
 
             inputSchema: z.object({
                 query: z.string().describe("The question in plain words, plus any exact endpoint or field names"),

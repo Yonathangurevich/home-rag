@@ -12,8 +12,8 @@
 | M2 ✅ | Tags, end to end over MCP | The first real tools, `list_tags` and `add_tag`, callable from MCP Inspector over HTTP with a bearer token | M1 |
 | M3 ✅ | Save, get, search | `save_entry`, `get_entry`, `search_entries` (with the tag filter) | M2 |
 | M4 ✅ | Docs: storage and ingest | Docs schema, `chunkPage`, `POST /api/docs/pages`, background embed worker | M3 |
-| **M5** | **Docs: search and tools** | Hybrid `search_docs` + the 4 read tools, tested against real TikTok pages | M4 |
-| M6 | rag-tok: slim scraper + sender | rag-tok on GitHub: scrape + `npm run send` to the NAS, no OpenAI, no secrets | M4 (the ingest contract) |
+| M5 ✅ | Docs: search and tools | Hybrid `search_docs` + the 4 read tools, tested against real TikTok pages | M4 |
+| **M6** | **rag-tok: slim scraper + sender** | rag-tok on GitHub: scrape + `npm run send` to the NAS, no OpenAI, no secrets | M4 (the ingest contract) |
 | M7 | Docker on the NAS | Container on the NAS, full TikTok ingest, Claude Code connected over LAN/VPN | M5, M6 |
 | M8 | Public access | Cloudflare Tunnel (5th tunnel) + API key; claude.ai and the phone app connected | M7 |
 | M9 | Entries: update and versions | `update_entry`, `list_versions`, `get_version`, `restore_version`, all atomic | M3 |
@@ -197,14 +197,14 @@ Why this order:
   - [x] **4.12** Real run on the laptop: send ~20 saved TikTok pages with a small script, watch the queue drain; measure ms per chunk and RAM (input for R-7) (15 min)
     - **Result (2026-12-05):** 20 campaign / ad group pages (445 KB) → `200` in 77 ms, 0 rejected, 99 chunks. The worker drained them in 53.4 s (**~540 ms per chunk** on the laptop CPU), 0 errors. Server memory peaked at **1.46 GB** while embedding (~1.15 GB idle with the model). Re-sending the same batch: 20 `unchanged`, 29 ms. Estimate for all 944 pages (4,416 chunks): ~40 min on the laptop; the NAS CPU is slower, measured in M7.
 
-## Milestone 5: Docs: search and tools
+## Milestone 5: Docs: search and tools ✅ (completed 2026-12-05; eval target carried to M6)
 - **Goal:** an agent answers TikTok API questions from the docs (AD-11, AD-12, AD-13).
 - **Acceptance:**
   - [x] `buildFtsQuery` is pure; hostile input (`" * ( NEAR - AND`, empty, 5,000 chars) never throws on a real FTS5 table.
   - [x] RRF merge tested with hand-made vectors and FTS rows: a chunk found by both sides ranks first.
   - [x] The 5 tools are registered through `toolLogger.run`, with agent-ready descriptions and capped outputs (`nextCursor`).
-  - [ ] A question set of ~15 real TikTok questions, written **before** tuning: the right page is in the top 5 for ≥ 13. Exact-term queries hit in the top 3. Started in [EVAL-TIKTOK.md](EVAL-TIKTOK.md): 6 owner questions (2026-12-05), one of which (rate limits) has no page yet and must get an honest "not in the docs".
-  - [ ] Claude Code connected over the LAN answers 3 real questions with correct URLs.
+  - [ ] *(carried to M6: baseline 10/15, the misses are data gaps and follow-up questions without context)* A question set of ~15 real TikTok questions, written **before** tuning: the right page is in the top 5 for ≥ 13. Exact-term queries hit in the top 3. Started in [EVAL-TIKTOK.md](EVAL-TIKTOK.md): 6 owner questions (2026-12-05), one of which (rate limits) has no page yet and must get an honest "not in the docs".
+  - [x] Claude Code connected over the LAN answers 3 real questions with correct URLs. (6 answered, 5 fully correct, see PROGRESS 5.7.)
 - **Tasks** (each ends with `npm test` green and one commit `M5.<n> done: …`):
   - [x] **5.1** Pure `buildFtsQuery(text)` (AD-12): lower-case, split on whitespace, keep `[a-z0-9_/.-]`, quote each word, join with `OR`, max 12 words, empty → `null`. Tests: hostile strings and a 5,000-char string run against a real FTS5 table on `:memory:` without throwing; `optimization_goal` and `/adgroup/create/` still match (15 min)
   - [x] **5.2** `DocsSearchService`: `keywordSearch(text, sourceId?, k)` (FTS5 `bm25` order + `snippet()`) and `vectorSearch(vector, sourceId?, k)` (KNN with the AD-6 `IN` source filter), each returning ranked chunk ids. Tests with hand-made vectors and rows, incl. the source filter inside the KNN (15 min)
@@ -212,13 +212,14 @@ Why this order:
   - [x] **5.4** `DocsReadService`: `getChunk(id)`, `getPage(source, slug, cursor?)` (chunks in order, ≤ 40,000 chars per part, `nextCursor` = next ordinal), `listSources()` (pages, chunks, pendingEmbeddings), `listPages(source, prefix?, cursor?)` (capped, `nextCursor`). Tests incl. the 187K-char `location-ids` page read in parts with nothing lost (15 min)
   - [x] **5.5** Register `search_docs`, `get_doc_chunk`, `get_doc_page`, `list_doc_sources`, `list_doc_pages` through `toolLogger.run`, with agent-ready descriptions (search first, then read the chunk; cite the URL; say "not documented" when nothing relevant is found). `tools/list` test: 10 tools (15 min)
   - [x] **5.6** `npm run eval`: runs every question in `EVAL-TIKTOK.md` (kept as `src/eval/tiktok-eval.json`) through `searchDocs` on the real DB and prints top-5 hit and rank per question. Add ~4 exact-term questions. Baseline before any tuning (15 min)
-  - [ ] **5.7** Claude Code over MCP answers 3 owner questions from the set with correct URLs and honest "not documented" parts; note what to tune (15 min)
+  - [x] **5.7** Claude Code over MCP answers 3 owner questions from the set with correct URLs and honest "not documented" parts; note what to tune (15 min)
 
 ## Milestone 6: rag-tok: slim scraper + sender
 - **Goal:** the scraper project only scrapes and sends; it lives on GitHub with no secrets.
 - **Acceptance:**
   - [ ] OpenAI, LlamaIndex, `pg`, the Express query route and the Frontend are removed; `npm run scrape` still matches the saved pages.
   - [ ] `npm run send` posts `data/pages` in batches (≤ 50 pages / 5 MB), retries a failed batch, prints the server's counts, and is safe to re-run.
+  - [ ] After the rescrape, re-send all pages and re-run `npm run eval`: target 13/15 in the top 5 (carried from M5).
   - [ ] The scraper follows the real link of each sidebar item, not a URL built from the title: today 45 repeated titles ("Overview", "FAQs", "Authentication", "Rate limits", …) hide the section-specific pages (e.g. the Accounts API rate limits). The 101 pages that came back empty are retried and the rest explained (EVAL-TIKTOK.md note).
   - [ ] No secret anywhere in the history: `.env.example` holds placeholders only; the leaked Railway password is rotated or the DB deleted.
   - [ ] Pushed to `github.com/Yonathangurevich/rag-tok`; the README documents the ingest contract.
