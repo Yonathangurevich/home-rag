@@ -11,8 +11,8 @@
 | M1 ✅ | Foundation | The app boots, creates the final schema, warms up the model (text-only), and has transactions and tests | none |
 | M2 ✅ | Tags, end to end over MCP | The first real tools, `list_tags` and `add_tag`, callable from MCP Inspector over HTTP with a bearer token | M1 |
 | M3 ✅ | Save, get, search | `save_entry`, `get_entry`, `search_entries` (with the tag filter) | M2 |
-| **M4** | **Docs: storage and ingest** | Docs schema, `chunkPage`, `POST /api/docs/pages`, background embed worker | M3 |
-| M5 | Docs: search and tools | Hybrid `search_docs` + the 4 read tools, tested against real TikTok pages | M4 |
+| M4 ✅ | Docs: storage and ingest | Docs schema, `chunkPage`, `POST /api/docs/pages`, background embed worker | M3 |
+| **M5** | **Docs: search and tools** | Hybrid `search_docs` + the 4 read tools, tested against real TikTok pages | M4 |
 | M6 | rag-tok: slim scraper + sender | rag-tok on GitHub: scrape + `npm run send` to the NAS, no OpenAI, no secrets | M4 (the ingest contract) |
 | M7 | Docker on the NAS | Container on the NAS, full TikTok ingest, Claude Code connected over LAN/VPN | M5, M6 |
 | M8 | Public access | Cloudflare Tunnel (5th tunnel) + API key; claude.ai and the phone app connected | M7 |
@@ -173,7 +173,7 @@ Why this order:
 - [sqlite-vec KNN queries](https://alexgarcia.xyz/sqlite-vec/features/knn.html)
 - [EmbeddingGemma model card](https://huggingface.co/google/embeddinggemma-2)
 
-## Milestone 4: Docs: storage and ingest
+## Milestone 4: Docs: storage and ingest ✅ (completed 2026-12-05)
 - **Goal:** pages sent by a scraper are stored, chunked, keyword-indexed and queued for embedding (ARCHITECTURE AD-9, AD-10, AD-15).
 - **Acceptance:**
   - [x] EmbeddingGemma 2's maximum input length is checked, and the 6,000-character chunk limit is confirmed or changed (first task, before code). `max_position_embeddings` = 262,144 (sliding window 512), so 6,000 characters (~1,500 tokens) is far from truncation. Confirmed.
@@ -194,7 +194,8 @@ Why this order:
   - [x] **4.9** Worker loop started in `app.ts` after warm-up: one chunk at a time, waits when the queue is empty, a failed embed is logged and retried later (never crashes the app). Test: 3 queued chunks → all embedded; a failing embed leaves the chunk at `embedded = 0` (15 min)
   - [x] **4.10** `INGEST_TOKEN` in `appConfig` + start checker (≥ 32 chars, different from `MCP_TOKEN`); auth middleware accepts `Authorization: Bearer` or `X-API-KEY`; `isValideBearer` returns false for an empty expected key. Tests (15 min)
   - [x] **4.11** `docs-controller.ts`: `POST /api/docs/pages` (token check first, then `express.json({ limit: "6mb" })` on this route only, at most 50 pages), `GET /api/docs/status` (counts per source + queue length). HTTP tests: `MCP_TOKEN` → 401, 5 MB body accepted, 51 pages → 400, one bad page rejected alone (15 min)
-  - [ ] **4.12** Real run on the laptop: send ~20 saved TikTok pages with a small script, watch the queue drain; measure ms per chunk and RAM (input for R-7) (15 min)
+  - [x] **4.12** Real run on the laptop: send ~20 saved TikTok pages with a small script, watch the queue drain; measure ms per chunk and RAM (input for R-7) (15 min)
+    - **Result (2026-12-05):** 20 campaign / ad group pages (445 KB) → `200` in 77 ms, 0 rejected, 99 chunks. The worker drained them in 53.4 s (**~540 ms per chunk** on the laptop CPU), 0 errors. Server memory peaked at **1.46 GB** while embedding (~1.15 GB idle with the model). Re-sending the same batch: 20 `unchanged`, 29 ms. Estimate for all 944 pages (4,416 chunks): ~40 min on the laptop; the NAS CPU is slower, measured in M7.
 
 ## Milestone 5: Docs: search and tools
 - **Goal:** an agent answers TikTok API questions from the docs (AD-11, AD-12, AD-13).
