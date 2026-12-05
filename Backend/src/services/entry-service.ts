@@ -12,7 +12,7 @@ type SearchEntryModel = {
     title: string;
     description: string;
     tags: string[];
-    distance: number;
+    score: number;
 }
 
 export class EntryService {
@@ -106,19 +106,17 @@ export class EntryService {
             throw new ClientError(StatusCode.UnprocessableContent, "limit is integer between 1 and 20");
         }
         
-        let resolvedTag: TagModel[];
-        if (tag) {
-            resolvedTag = this.tagService.resolveTags([tag]);
-        }
-        
+        // resolve the tag before embedding, so an unknown tag fails first:
+        const resolvedTag: TagModel | undefined = tag ? this.tagService.resolveTags([tag])[0] : undefined;
+
         // embed the query:
         const vector = await this.embedder.embedQuery(query);
 
-        
-        // resolve tags if exists & KKN:
-        const results: { entry_id: string, distance: number }[] = tag ? this.dal.executeAll(
-            "select entry_id, distance from entry_vectors where embedding match ? and k = ? and entry_id in (select et.entry_id from entry_tags et join tags t on t.id = et.tag_id where t.name = ?)", 
-            [vector, limit, resolvedTag![0].name]
+
+        // KNN search, filtered by tag if given:
+        const results: { entry_id: string, distance: number }[] = resolvedTag ? this.dal.executeAll(
+            "select entry_id, distance from entry_vectors where embedding match ? and k = ? and entry_id in (select et.entry_id from entry_tags et join tags t on t.id = et.tag_id where t.name = ?)",
+            [vector, limit, resolvedTag.name]
         ) : this.dal.executeAll(
             "select entry_id, distance from entry_vectors where embedding match ? and k = ?",
             [vector, limit]
@@ -150,7 +148,7 @@ export class EntryService {
                 title: meta.title,
                 description: meta.description,
                 tags: this.getTagNames(meta.id),
-                distance: r.distance - 1
+                score: 1 - r.distance
             });
         }
 

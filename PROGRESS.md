@@ -4,7 +4,8 @@
 - **Phase:** 4, Guided implementation. PRD and ARCHITECTURE approved (2026-10-16).
 - **Milestone 1 (Foundation): ✅ completed 2026-10-23.**
 - **Milestone 2 (Tags, end to end over MCP): ✅ completed 2026-10-30.**
-- **Current:** Milestone 3, **Task 3.6**: `searchEntries(query, tag?, limit?)`.
+- **Current:** Milestone 3, **Task 3.7a**: raise the HTTP body limit for `/mcp`.
+- **3.6 done (2026-12-05, Haiku + Opus review):** `searchEntries` returns `{ id, title, description, tags, score }` with `score = 1 - distance` (the old `distance - 1` bug fixed); the tag is resolved before embedding. 9 tests replace the placeholder. The tag-filter test uses `limit 1` with the least-similar entry tagged, which proves the `IN` filter runs inside the KNN (AD-6), not after it. Mutation check: with `distance - 1`, the ordering test fails. `npm test`: 57 pass.
 - **M3 done so far:** 3.1 (snippet/collections WIP and old `entries-service.ts` removed; plain `EntryModel` in `models/entry-model.ts` matching the schema + `tags: string[]`); 3.2 (`TagService.resolveTags`: normalize, de-duplicate, require ≥1, one error naming all unknown tags); 3.3 (zod rules + instance `validate()` on `EntryModel`, the user's choice; whitespace "required" tests for all three fields); 3.4 (`EntryService(dal, tagService, embedder)`, `saveEntry` per AD-3; 8 tests with a fake embedder via `setup()`: return value, 4 tables, version snapshot, clean tag names, unknown tag / blank title reject, model failure and wrong-size vector write nothing). Mutation check: without the transaction, the rollback test shows `[1, 1, 1, 0]`. 3.5 (`getEntry(id)`: filters `deleted_at is null`, tags via JOIN sorted by name, missing/deleted → 404 `ClientError`; 4 tests: tricky-content round trip, sorted tags, unknown id, deleted id). `npm test`: 48 pass.
 - **Optional:** end `saveEntry` with `return this.getEntry(id)`. **3.4 leftovers:** remove the no-op `assert.doesNotThrow(() => entry)`; add the `calls` counter to the blank-title test.
 - **M2 summary:** (token config, HTTP server, auth middleware, `tagService.normalizeTag`, `TagService(dal)` with `getAllTags` (sorted) + idempotent `addTag` on `:memory:`, tools `list_tags`/`add_tag` via async `toolLogger.run` (AD-8), verified with curl `tools/list` + `add_tag("bad name!")`; one log line per call `tool=… status=ok|client_error|internal_error ms=…`, no arguments logged). `npm test`: 20 pass. 2.8: MCP Inspector checks all passed; Claude Code (`claude mcp add`, local scope) called `list_tags`, then `add_tag("prompt")` unprompted, picking the name from the description's example.
@@ -59,7 +60,7 @@
 
 - Wrong token in Inspector shows "Dynamic Client Registration rejected (404 /register)": our 401 makes the client try OAuth, which we don't offer. Expected; optional `WWW-Authenticate: Bearer` header still pending.
 
-- **Bug, fix in 3.6:** `searchEntries` returns `distance: r.distance - 1` (negative). AD-6 says `score = 1 - distance`, and the PRD output field is `score`.
+- A soft-deleted entry that still had a vector would take a KNN slot (fewer than `limit` results). Not an issue once `delete_entry` removes the vector (PRD flow, M10); a test must cover it there.
 - **rag-tok:** `.env.example` in the old tiktok-scraper project contains a real Railway Postgres password. Rotate it (or delete the Railway DB, which is now unused and empty) before anything is pushed.
 
 - `cyber.isValideBearer(header, "")` would accept `Bearer ` + empty token if the expected key were empty. The start checker prevents an empty key, but the function should also return `false` for an empty expected value. Fix when `X-API-KEY` is added (M8).
