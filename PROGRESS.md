@@ -4,7 +4,9 @@
 - **Phase:** 4, Guided implementation. PRD and ARCHITECTURE approved (2026-10-16).
 - **Milestone 1 (Foundation): ✅ completed 2026-10-23.**
 - **Milestone 2 (Tags, end to end over MCP): ✅ completed 2026-10-30.**
-- **Current:** Milestone 3, **Task 3.8**: end to end with the real model from Claude Code.
+- **Milestone 3 (Save, get, search): ✅ completed 2026-12-05.**
+- **Current:** Milestone 4 (Docs: storage and ingest), **Task 4.2**: docs schema. Tasks 4.1–4.12 in MILESTONES.md.
+- **3.8 done (2026-12-05, owner + Opus):** real model, Claude Code over HTTP. 3 items saved (a 40,921-char prompt, 2 code-templates). A fresh session asked "do I have something saved for logging MCP tools or similar?" and got both code-templates with correct summaries. DB check (read-only): tags and version-1 snapshots correct; the ToolLogger entry equals the source file except CRLF → LF, done by the client before sending (the server stores what it receives).
 - **3.7b done (2026-12-05, Haiku + Opus review):** `tools/entry-tools-register.ts` registers `save_entry`, `get_entry`, `search_entries` through `toolLogger.run`; zod states types only (rules stay in the services); descriptions tell the agent that only title + description + tags are searched and to call `list_tags` first. `tests/http/tools-list.test.ts`: `tools/list` returns the 5 tools and their required inputs (works stateless, no `initialize`). Mutation check: without `registerSearchEntriesTool` the test fails. `npm test`: 64 pass.
 - **3.7a done (2026-12-05, Haiku + Opus review):** `createMcpExpressApp` replaced by plain `express()` + the SDK's `localhostHostValidation()` (only when bound to localhost). No global JSON parser: `POST /mcp` runs `verifyToken` first, then `express.json({ limit: appConfig.mcpBodyLimit })` (`"4mb"`), so an unauthenticated body is never read. 5 HTTP tests in `tests/http/body-limit.test.ts` (300 KB → 200, 5 MB → 413, 5 MB without token → 401, foreign Host → 403, `/health` → 200). Mutation checks: old helper → 200 test fails; parser before auth → 401 test fails; no host validation → 403 test fails. `npm test`: 62 pass (3 runs).
 - **Note for M7:** in Docker the app binds to `0.0.0.0`, so the localhost Host check is off. That is what lets the tunnel's public hostname through; the API key is the guard there.
@@ -66,7 +68,8 @@
 - A soft-deleted entry that still had a vector would take a KNN slot (fewer than `limit` results). Not an issue once `delete_entry` removes the vector (PRD flow, M10); a test must cover it there.
 - **rag-tok:** `.env.example` in the old tiktok-scraper project contains a real Railway Postgres password. Rotate it (or delete the Railway DB, which is now unused and empty) before anything is pushed.
 
-- `cyber.isValideBearer(header, "")` would accept `Bearer ` + empty token if the expected key were empty. The start checker prevents an empty key, but the function should also return `false` for an empty expected value. Fix when `X-API-KEY` is added (M8).
+- `cyber.isValideBearer(header, "")` would accept `Bearer ` + empty token if the expected key were empty. The start checker prevents an empty key, but the function should also return `false` for an empty expected value. Moved to task 4.10, together with `X-API-KEY` (the ingest route needs both).
+- Start the dev server without piping through `grep`: the pipe buffers the output, so the `tool=… status=…` lines were not visible during 3.8.
 - A fresh clone needs `Backend/.env` with `MCP_TOKEN` (≥ 32 chars) or the 2 HTTP tests fail with 401.
 
 ## Blockers

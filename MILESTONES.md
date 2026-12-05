@@ -10,8 +10,8 @@
 |---|---|---|---|
 | M1 ✅ | Foundation | The app boots, creates the final schema, warms up the model (text-only), and has transactions and tests | none |
 | M2 ✅ | Tags, end to end over MCP | The first real tools, `list_tags` and `add_tag`, callable from MCP Inspector over HTTP with a bearer token | M1 |
-| **M3** | **Save, get, search** | `save_entry`, `get_entry`, `search_entries` (with the tag filter) | M2 |
-| M4 | Docs: storage and ingest | Docs schema, `chunkPage`, `POST /api/docs/pages`, background embed worker | M3 |
+| M3 ✅ | Save, get, search | `save_entry`, `get_entry`, `search_entries` (with the tag filter) | M2 |
+| **M4** | **Docs: storage and ingest** | Docs schema, `chunkPage`, `POST /api/docs/pages`, background embed worker | M3 |
 | M5 | Docs: search and tools | Hybrid `search_docs` + the 4 read tools, tested against real TikTok pages | M4 |
 | M6 | rag-tok: slim scraper + sender | rag-tok on GitHub: scrape + `npm run send` to the NAS, no OpenAI, no secrets | M4 (the ingest contract) |
 | M7 | Docker on the NAS | Container on the NAS, full TikTok ingest, Claude Code connected over LAN/VPN | M5, M6 |
@@ -129,7 +129,7 @@ Why this order:
 - [MCP Inspector](https://github.com/modelcontextprotocol/inspector)
 - [Claude Code: connecting MCP servers](https://docs.claude.com/en/docs/claude-code/mcp)
 
-## Milestone 3: Save, get, search
+## Milestone 3: Save, get, search ✅ (completed 2026-12-05)
 
 **Goal:** an agent can save an entry and find it again by meaning, getting back the exact content.
 
@@ -140,12 +140,12 @@ Why this order:
 **Deliverable:** from Claude Code: "save this as a template" → `save_entry`; later "find my X template" → `search_entries` → `get_entry` returns the content byte for byte.
 
 **Acceptance criteria:**
-- [ ] `save_entry` validates input, requires ≥1 **existing** tag (unknown tags → readable error naming them and pointing to `add_tag`), embeds title + description + tags, and writes entry + tag links + version 1 + vector in **one** transaction.
-- [ ] If embedding or any insert fails, nothing is written.
-- [ ] `get_entry` returns the content exactly as saved (newlines, unicode, trailing spaces). Unknown id → readable "not found".
-- [ ] `search_entries` returns metadata + score (no content), default 5 / max 20, optional tag filter that is exact (AD-6).
-- [ ] Services get `Dal` **and** the embedder injected; service tests use a fake embedder (no model) on `:memory:`.
-- [ ] Real use: a saved entry is found in the top 5 for a natural-language request.
+- [x] `save_entry` validates input, requires ≥1 **existing** tag (unknown tags → readable error naming them and pointing to `add_tag`), embeds title + description + tags, and writes entry + tag links + version 1 + vector in **one** transaction.
+- [x] If embedding or any insert fails, nothing is written.
+- [x] `get_entry` returns the content exactly as saved (newlines, unicode, trailing spaces). Unknown id → readable "not found".
+- [x] `search_entries` returns metadata + score (no content), default 5 / max 20, optional tag filter that is exact (AD-6).
+- [x] Services get `Dal` **and** the embedder injected; service tests use a fake embedder (no model) on `:memory:`.
+- [x] Real use: a saved entry is found in the top 5 for a natural-language request.
 
 **Tasks:**
 - [x] **3.1** Clean up the WIP: remove `snippet-*`, rewrite `entries-model.ts` to match the schema (no `collection_id`) (10 min)
@@ -153,10 +153,13 @@ Why this order:
 - [x] **3.3** Entry input rules: required title/description/content, length limits, content ≤ ~1 MB, as a pure function + tests (10 min)
 - [x] **3.4** `EntryService` with injected `Dal` + embedder; `saveEntry()` per AD-3 (embed first, then one sync transaction) + tests with a fake embedder, incl. "nothing written on failure" (15 min)
 - [x] **3.5** `getEntry(id)`: content + tags + version; not found / deleted → `ClientError` 404; round-trip test with tricky content (15 min)
-- [ ] **3.6** `searchEntries(query, tag?, limit?)`: KNN, optional tag filter (`IN` subquery), score = 1 − distance, limits; tests with hand-made vectors (15 min)
-- [ ] **3.7a** Raise the HTTP body limit: `createMcpExpressApp` always applies `express.json()` with the 100 KB default and has no option to change it, so a large `save_entry` would get a 413 before reaching validation; test with a body over 100 KB (15 min)
-- [ ] **3.7b** Register `save_entry`, `get_entry`, `search_entries` with agent-ready descriptions (15 min)
-- [ ] **3.8** End to end with the real model from Claude Code: save 3–5 real items, search in plain language, check top-5 hits; note what to tune (15 min)
+- [x] **3.6** `searchEntries(query, tag?, limit?)`: KNN, optional tag filter (`IN` subquery), score = 1 − distance, limits; tests with hand-made vectors (15 min)
+- [x] **3.7a** Raise the HTTP body limit: `createMcpExpressApp` always applies `express.json()` with the 100 KB default and has no option to change it, so a large `save_entry` would get a 413 before reaching validation; test with a body over 100 KB (15 min)
+- [x] **3.7b** Register `save_entry`, `get_entry`, `search_entries` with agent-ready descriptions (15 min)
+- [x] **3.8** End to end with the real model from Claude Code: save 3–5 real items, search in plain language, check top-5 hits; note what to tune (15 min)
+  - **Result (2026-12-05):** 3 real items saved (1 prompt of 40,921 chars, 2 code-templates). In a fresh session, "do I have something saved for logging MCP tools or similar?" found both code-templates, and the answer described them correctly. DB check: each entry has its tag and a version-1 snapshot equal to its content. The ToolLogger entry equals `src/tools/tool-logger.ts` except line endings: the file is CRLF on disk, and the client sent LF. The server stores what it receives (3.5 test with `
+`), so this is client-side normalization, not loss.
+  - **To tune (M11):** nothing urgent. The server log was not visible in this run (the start command piped output through `grep`, which buffers); run without the pipe next time.
 
 **Verification:**
 - `npm test` green (no model loaded in tests).
@@ -173,13 +176,25 @@ Why this order:
 ## Milestone 4: Docs: storage and ingest
 - **Goal:** pages sent by a scraper are stored, chunked, keyword-indexed and queued for embedding (ARCHITECTURE AD-9, AD-10, AD-15).
 - **Acceptance:**
-  - [ ] EmbeddingGemma 2's maximum input length is checked, and the 6,000-character chunk limit is confirmed or changed (first task, before code).
+  - [x] EmbeddingGemma 2's maximum input length is checked, and the 6,000-character chunk limit is confirmed or changed (first task, before code). `max_position_embeddings` = 262,144 (sliding window 512), so 6,000 characters (~1,500 tokens) is far from truncation. Confirmed.
   - [ ] `chunkPage` is pure and unit-tested on real saved TikTok pages: headings split, code stays with its section, the 249K-char page is split, empty sections dropped.
   - [ ] Ingest is per-page atomic: a forced failure mid-page leaves the old page intact (counts of all 4 doc tables checked).
   - [ ] Re-sending an unchanged page writes nothing; a changed page leaves no orphan FTS or vector rows (R-6).
   - [ ] The worker embeds queued chunks, resumes after a restart, and discards a vector whose chunk was replaced meanwhile.
   - [ ] `POST /api/docs/pages` needs `INGEST_TOKEN` (not `MCP_TOKEN`), rejects bad pages one by one, accepts a 5 MB body.
-- **Tasks:** broken down when M3 is done.
+- **Tasks** (each ends with `npm test` green and one commit `M4.<n> done: …`):
+  - [x] **4.1** Check the model's maximum input length; confirm the 6,000-character chunk limit (done before M3 closed, see above)
+  - [ ] **4.2** Docs schema in `db/schema.sql`: `doc_sources`, `doc_pages` (unique `source_id + slug`, `content_hash`), `doc_chunks` (`page_id`, `ordinal`, `heading`, `content`, `embedded` 0/1), `doc_chunks_fts` (FTS5, rowid = chunk id), `doc_chunk_vectors` (vec0, 768, cosine). Test: schema loads on `:memory:`, and an FTS insert + `match` finds `"adgroup/create"` (15 min)
+  - [ ] **4.3** `DocPageModel` + zod rules for a sent page (title, slug, url, scrapedAt, `blocks[]` not empty, known block types) + tests, incl. a page with no blocks rejected (R-9) (10 min)
+  - [ ] **4.4** Pure `chunkPage(page)`, part 1: new chunk at each heading of level ≤ 2, code blocks fenced inside their section, empty sections dropped, no headings → one chunk. Tests on small hand-made pages (15 min)
+  - [ ] **4.5** `chunkPage`, part 2: sections > 6,000 chars split at block boundaries; one block > 6,000 chars split at line boundaries. Tests on 2–3 real TikTok pages copied into `src/tests/fixtures/`, incl. the 249K-char page: every chunk ≤ 6,000, no text lost (15 min)
+  - [ ] **4.6** `DocsIngestService.ingestPage(sourceId, page)` per AD-10 step 1: hash equal → `unchanged`, nothing written; else one transaction: delete old vectors, FTS rows, chunks → upsert page, insert chunks (`embedded = 0`) + FTS rows. Tests count all 4 doc tables: insert, unchanged, changed (no orphans, R-6), forced failure mid-page leaves the old page intact (15 min)
+  - [ ] **4.7** `ingestBatch(sourceName, pages)`: creates the source if new, validates each page, rejects bad ones alone with a reason, returns `{ inserted, updated, unchanged, rejected }` + tests (10 min)
+  - [ ] **4.8** `buildChunkText(pageTitle, heading, content)` (pure, `title: {page} > {heading} | text: {content}`) + `embedChunk` in `EmbeddingService`; `DocsEmbedWorker.processNext()` per AD-10 step 2 (pick one `embedded = 0`, embed outside the transaction, then check the chunk still exists, insert vector, set `embedded = 1`). Tests with a fake embedder: embeds one, returns false when the queue is empty, discards the vector when the chunk was replaced meanwhile (15 min)
+  - [ ] **4.9** Worker loop started in `app.ts` after warm-up: one chunk at a time, waits when the queue is empty, a failed embed is logged and retried later (never crashes the app). Test: 3 queued chunks → all embedded; a failing embed leaves the chunk at `embedded = 0` (15 min)
+  - [ ] **4.10** `INGEST_TOKEN` in `appConfig` + start checker (≥ 32 chars, different from `MCP_TOKEN`); auth middleware accepts `Authorization: Bearer` or `X-API-KEY`; `isValideBearer` returns false for an empty expected key. Tests (15 min)
+  - [ ] **4.11** `docs-controller.ts`: `POST /api/docs/pages` (token check first, then `express.json({ limit: "6mb" })` on this route only, at most 50 pages), `GET /api/docs/status` (counts per source + queue length). HTTP tests: `MCP_TOKEN` → 401, 5 MB body accepted, 51 pages → 400, one bad page rejected alone (15 min)
+  - [ ] **4.12** Real run on the laptop: send ~20 saved TikTok pages with a small script, watch the queue drain; measure ms per chunk and RAM (input for R-7) (15 min)
 
 ## Milestone 5: Docs: search and tools
 - **Goal:** an agent answers TikTok API questions from the docs (AD-11, AD-12, AD-13).
