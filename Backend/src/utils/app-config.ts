@@ -30,6 +30,9 @@ class AppConfig {
     // EmbeddingGemma 2 accepts far more, but 6,000 characters (~1,500 tokens) keeps chunks focused (AD-9):
     public readonly docChunkMaxChars = 6000;
 
+    // the scraper sends at most 50 pages per request (AD-15):
+    public readonly ingestMaxPages = 50;
+
 }
 
 export const appConfig = new AppConfig();

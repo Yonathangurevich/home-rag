@@ -1,9 +1,19 @@
 import { createHash } from "node:crypto";
+import { ClientError } from "../models/client-error";
 import { DocPageModel } from "../models/doc-page-model";
+import { StatusCode } from "../models/enums";
+import { appConfig } from "../utils/app-config";
 import { Dal, dal } from "../utils/dal";
 import { docChunker } from "../utils/doc-chunker";
 
 export type IngestStatus = "inserted" | "updated" | "unchanged";
+
+export type IngestResult = {
+    inserted: number;
+    updated: number;
+    unchanged: number;
+    rejected: { slug: string; reason: string }[];
+};
 
 export class DocsIngestService {
 
@@ -85,6 +95,61 @@ export class DocsIngestService {
         });
 
         return existing ? "updated" : "inserted";
+    }
+
+    // write a batch of pages from one source, bad pages are rejected one by one:
+    public ingestBatch(sourceName: string, pages: unknown[]): IngestResult {
+
+        // validate the source name:
+        if (typeof sourceName !== "string" || !/^[a-z0-9][a-z0-9-]{0,99}$/.test(sourceName)) {
+            throw new ClientError(StatusCode.UnprocessableContent, "source must be lowercase letters, digits and '-' (max 100).");
+        }
+
+        // validate the number of pages:
+        if (!Array.isArray(pages) || pages.length < 1 || pages.length > appConfig.ingestMaxPages) {
+            throw new ClientError(StatusCode.UnprocessableContent, `pages must be an array of 1 to ${appConfig.ingestMaxPages} pages.`);
+        }
+
+        // get or create the source once for the whole batch:
+        const sourceId = this.resolveSourceId(sourceName);
+
+        const result: IngestResult = { inserted: 0, updated: 0, unchanged: 0, rejected: [] };
+
+        // write each page, a rejected page does not stop the others:
+        for (let i = 0; i < pages.length; i++) {
+            const raw = pages[i];
+
+            // use the slug when it is a non-empty string, else the index:
+            const rawSlug = typeof raw === "object" && raw !== null ? (raw as DocPageModel).slug : undefined;
+            const slug = typeof rawSlug === "string" && rawSlug !== "" ? rawSlug : `#${i}`;
+
+            // a page must be an object:
+            if (typeof raw !== "object" || raw === null) {
+                result.rejected.push({ slug, reason: "page must be an object." });
+                continue;
+            }
+
+            try {
+                const status = this.ingestPage(sourceId, new DocPageModel(raw as DocPageModel));
+                result[status]++;
+            } catch (err) {
+
+                // a client error rejects only this page, anything else fails the whole request:
+                if (err instanceof ClientError) {
+                    result.rejected.push({ slug, reason: err.message });
+                    continue;
+                }
+                throw err;
+            }
+        }
+
+        return result;
+    }
+
+    // get the id of a source by name, create it when it does not exist yet:
+    private resolveSourceId(name: string): number {
+        this.dal.executeRun("insert into doc_sources (name) values (?) on conflict(name) do nothing", [name]);
+        return this.dal.executeGet("select id from doc_sources where name = ?", [name]).id;
     }
 
     // sha256 of the page content (scrapedAt is not part of it):

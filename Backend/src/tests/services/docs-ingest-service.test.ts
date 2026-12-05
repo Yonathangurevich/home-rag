@@ -3,6 +3,7 @@ import test from "node:test";
 import { ClientError } from "../../models/client-error";
 import { DocPageModel } from "../../models/doc-page-model";
 import { DocsIngestService } from "../../services/docs-ingest-service";
+import { appConfig } from "../../utils/app-config";
 import { docChunker } from "../../utils/doc-chunker";
 import { Dal } from "../../utils/dal";
 
@@ -146,4 +147,58 @@ test("ingestPage keeps the same slug in two sources as two pages", () => {
     assert.equal(service.ingestPage(sourceId, makePage()), "inserted");
     assert.equal(service.ingestPage(otherId, makePage()), "inserted");
     assert.equal(counts()[0], 2);
+});
+
+test("ingestBatch creates the source once and counts statuses", () => {
+    const { dal, service, counts } = setup();
+    const pageA = makePage({ slug: "a" });
+    const pageB = makePage({ slug: "b" });
+
+    assert.deepEqual(service.ingestBatch("tiktok", [pageA, pageB]), { inserted: 2, updated: 0, unchanged: 0, rejected: [] });
+    assert.deepEqual(service.ingestBatch("tiktok", [pageA, pageB]), { inserted: 0, updated: 0, unchanged: 2, rejected: [] });
+    assert.equal(dal.executeGet("select count(*) as c from doc_sources where name = 'tiktok'").c, 1);
+    assert.equal(counts()[0], 2);
+});
+
+test("ingestBatch rejects one bad page alone and keeps the others", () => {
+    const { service, counts } = setup();
+    const pageA = makePage({ slug: "a" });
+    const pageB = makePage({ slug: "b" });
+
+    const result = service.ingestBatch("tiktok", [pageA, makePage({ slug: "bad", blocks: [] }), null, pageB]);
+
+    assert.deepEqual(result, {
+        inserted: 2,
+        updated: 0,
+        unchanged: 0,
+        rejected: [
+            { slug: "bad", reason: "page has no blocks." },
+            { slug: "#2", reason: "page must be an object." },
+        ],
+    });
+    assert.equal(counts()[0], 2);
+});
+
+test("ingestBatch rejects an invalid source name before writing anything", () => {
+    const { dal, service, counts } = setup();
+
+    assert.throws(() => service.ingestBatch("Bad Name", [makePage({ slug: "a" })]), ClientError);
+    assert.equal(dal.executeGet("select count(*) as c from doc_sources").c, 1);
+    assert.equal(counts()[0], 0);
+});
+
+test("ingestBatch rejects 0 pages and too many pages", () => {
+    const { service } = setup();
+    const tooMany = Array.from({ length: appConfig.ingestMaxPages + 1 }, () => makePage({ slug: "a" }));
+
+    assert.throws(() => service.ingestBatch("tiktok", []), ClientError);
+    assert.throws(() => service.ingestBatch("tiktok", tooMany), ClientError);
+});
+
+test("ingestBatch rethrows a non-ClientError instead of rejecting the page", () => {
+    const broken = new DocsIngestService(new Dal(":memory:"), {
+        chunkPage: () => { throw new Error("disk full"); },
+    });
+
+    assert.throws(() => broken.ingestBatch("tiktok", [makePage({ slug: "a" })]), /disk full/);
 });
