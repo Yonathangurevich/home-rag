@@ -6,7 +6,8 @@
 - **Milestone 2 (Tags, end to end over MCP): ✅ completed 2026-10-30.**
 - **Milestone 3 (Save, get, search): ✅ completed 2026-12-05.**
 - **Milestone 4 (Docs: storage and ingest): ✅ completed 2026-12-05.**
-- **Current:** Milestone 5 (Docs: search and tools), **Task 5.2**: keyword + vector search.
+- **Current:** Milestone 5 (Docs: search and tools), **Task 5.3**: `mergeByRank` + `searchDocs`.
+- **5.2 done (2026-12-05, Haiku + Opus review):** `services/docs-search-service.ts`: `keywordSearch(text, sourceId, k)` (`buildFtsQuery`, `bm25` order, `snippet()` 32 tokens) and `vectorSearch(vector, sourceId, k)` (KNN, source filter as `chunk_id in (subquery)` inside the KNN, AD-6). 7 tests. Mutation check: without the source filter, the `k = 1` test fails. `embedder` is temporarily `public` (unused until 5.3, `noUnusedLocals`). `npm test`: 136 pass.
 - **5.1 done (2026-12-05, Haiku + Opus review):** `utils/fts-query.ts`: `buildFtsQuery(text)` lower-cases, keeps `[a-z0-9_/.-]`, drops words with no letter/digit, de-duplicates, max 12, quotes each word, joins with `OR`; nothing left → `null`. 7 tests on a real FTS5 table (exact API paths match, 13 hostile inputs never throw, `AND` is a plain word, 5,000-char input). Mutation check: without the quotes, 4 tests fail. `npm test`: 129 pass.
 - **Full ingest on the laptop (2026-12-05):** all 944 pages sent in 19 batches (1.6 s): 924 inserted, 20 unchanged, 0 rejected, 4,416 chunks; embedding in the background (~40 min).
 - **M5 question set started (2026-12-05):** the owner wrote 6 questions (video list → comments → order → rate limits → reply → reply length); pages and key facts checked by hand in `EVAL-TIKTOK.md`. Found while checking: the scraper builds URLs from sidebar titles, so 45 repeated titles hide their section-specific pages (Accounts API rate limits and authentication among them); 101 more pages were empty in the last run. Added to M6 acceptance.
