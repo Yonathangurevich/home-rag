@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { DocPageModel } from "../../models/doc-page-model";
 import { DocsIngestService } from "../../services/docs-ingest-service";
-import { DocsSearchService } from "../../services/docs-search-service";
+import { DocsSearchService, mergeByRank } from "../../services/docs-search-service";
+import { ClientError } from "../../models/client-error";
 import { docChunker } from "../../utils/doc-chunker";
 import { Dal } from "../../utils/dal";
 
@@ -12,14 +13,14 @@ function vec(...values: number[]): Float32Array {
     return v;
 }
 
-function setup() {
+function setup(embedder: { embedQuery: (query: string) => Promise<Float32Array> } = { embedQuery: async () => vec(1) }) {
 
     // new memory dal connection:
     const dal = new Dal(":memory:");
 
     // ingest service and search service under test:
     const ingestService = new DocsIngestService(dal, docChunker);
-    const searchService = new DocsSearchService(dal, { embedQuery: async () => vec(1) });
+    const searchService = new DocsSearchService(dal, embedder);
 
     // ingest one page into a source:
     const ingest = (sourceName: string, page: Partial<DocPageModel> & { slug: string; title: string; blocks: DocPageModel["blocks"] }) => {
@@ -149,4 +150,123 @@ test("vectorSearch does not return chunks without a vector", () => {
     const results = searchService.vectorSearch(vec(1), null, 10);
 
     assert.deepEqual(results.map(r => r.chunkId), [chunkId("Create an ad group", "tiktok")]);
+});
+
+test("mergeByRank ranks a shared id first and keeps first seen order on ties", () => {
+    // id 3 is found by both lists, so it ranks first:
+    const merged = mergeByRank([[1, 2, 3], [4, 3, 5]]);
+    assert.equal(merged[0].chunkId, 3);
+    assert.deepEqual(merged.map(m => m.chunkId).sort(), [1, 2, 3, 4, 5]);
+
+    // equal scores keep the order they were first seen in:
+    const tied = mergeByRank([[1], [2]]);
+    assert.deepEqual(tied.map(m => m.chunkId), [1, 2]);
+    assert.equal(tied[0].score, 1 / 61);
+});
+
+test("searchDocs merges the keyword and vector sides", async () => {
+    const { ingest, searchService, addVector, chunkId } = setup({ embedQuery: async () => vec(0, 1) });
+    ingest("tiktok", { slug: "p1", title: "Ads", blocks: tiktokBlocks });
+    ingest("other", { slug: "p2", title: "Other", blocks: otherBlocks });
+
+    // the vector side ranks Comments first, the keyword side only finds the ad group:
+    addVector(chunkId("Comments", "tiktok"), vec(0, 1));
+    addVector(chunkId("Create an ad group", "tiktok"), vec(1, 0));
+    addVector(chunkId("Rate limits", "tiktok"), vec(1, 0));
+
+    const results = await searchService.searchDocs("optimization_goal", "tiktok");
+
+    const headings = results.map(r => r.heading);
+    assert.ok(headings.includes("Create an ad group"));
+    assert.ok(headings.includes("Comments"));
+    for (const r of results) {
+        assert.equal(r.source, "tiktok");
+        assert.equal(r.pageTitle, "Ads");
+        assert.ok(r.url);
+        assert.ok(r.snippet.trim().length > 0);
+    }
+});
+
+test("searchDocs ranks a chunk found by both sides first", async () => {
+    const { ingest, searchService, addVector, chunkId } = setup({ embedQuery: async () => vec(0, 1) });
+    ingest("tiktok", { slug: "p1", title: "Ads", blocks: tiktokBlocks });
+    addVector(chunkId("Comments", "tiktok"), vec(0, 1));
+    addVector(chunkId("Create an ad group", "tiktok"), vec(1, 0));
+    addVector(chunkId("Rate limits", "tiktok"), vec(1, 0));
+
+    const results = await searchService.searchDocs("list comments owned video");
+
+    assert.equal(results[0].heading, "Comments");
+});
+
+test("searchDocs gives a vector-only chunk the start of its content as snippet", async () => {
+    const { ingest, searchService, addVector, chunkId, dal } = setup({ embedQuery: async () => vec(0, 1) });
+    ingest("tiktok", { slug: "p1", title: "Ads", blocks: tiktokBlocks });
+    addVector(chunkId("Rate limits", "tiktok"), vec(0, 1));
+    addVector(chunkId("Comments", "tiktok"), vec(1, 0));
+
+    // no keyword words in the query, so only the vector side finds a chunk:
+    const results = await searchService.searchDocs('"*()');
+
+    const content: string = dal.executeGet("select content from doc_chunks where id = ?", [chunkId("Rate limits", "tiktok")]).content;
+    assert.equal(results[0].heading, "Rate limits");
+    assert.equal(results[0].snippet, content);
+    assert.ok(content.length < 300);
+    assert.ok(!results[0].snippet.endsWith("…"));
+
+    // a long chunk (400 characters) is cut to 300 and gets an ellipsis:
+    ingest("long", { slug: "p3", title: "Long", blocks: [
+        { type: "heading", level: 2, text: "Long section" },
+        { type: "paragraph", text: "word ".repeat(80).trim() },
+    ] });
+    addVector(chunkId("Long section", "long"), vec(0, 1));
+    const longResults = await searchService.searchDocs('"*()', "long");
+    const longContent: string = dal.executeGet("select content from doc_chunks where id = ?", [chunkId("Long section", "long")]).content;
+    assert.ok(longContent.length > 300);
+    assert.equal(longResults[0].snippet, longContent.slice(0, 300) + "…");
+    assert.equal(longResults[0].snippet.length, 301);
+});
+
+test("searchDocs rejects an unknown source with 404 before embedding", async () => {
+    let calls = 0;
+    const { ingest, searchService } = setup({ embedQuery: async () => { calls++; return vec(1); } });
+    ingest("tiktok", { slug: "p1", title: "Ads", blocks: tiktokBlocks });
+    ingest("other", { slug: "p2", title: "Other", blocks: otherBlocks });
+
+    await assert.rejects(searchService.searchDocs("x", "nope"), (err: unknown) => {
+        assert.ok(err instanceof ClientError);
+        assert.equal(err.status, 404);
+        assert.match(err.message, /Known sources: other, tiktok\./);
+        return true;
+    });
+    assert.equal(calls, 0);
+});
+
+test("searchDocs rejects a blank query and bad limits", async () => {
+    const { ingest, searchService } = setup();
+    ingest("tiktok", { slug: "p1", title: "Ads", blocks: tiktokBlocks });
+
+    await assert.rejects(searchService.searchDocs("  "), ClientError);
+    await assert.rejects(searchService.searchDocs("ad", undefined, 0), ClientError);
+    await assert.rejects(searchService.searchDocs("ad", undefined, 21), ClientError);
+    await assert.rejects(searchService.searchDocs("ad", undefined, 1.5), ClientError);
+});
+
+test("searchDocs fails when the model fails instead of returning keyword results", async () => {
+    const { ingest, searchService } = setup({ embedQuery: async () => { throw new Error("model down"); } });
+    ingest("tiktok", { slug: "p1", title: "Ads", blocks: tiktokBlocks });
+
+    await assert.rejects(searchService.searchDocs("optimization_goal"), /model down/);
+});
+
+test("searchDocs caps the results at the limit", async () => {
+    const { ingest, searchService, addVector, chunkId } = setup();
+    ingest("tiktok", { slug: "p1", title: "Ads", blocks: tiktokBlocks });
+    addVector(chunkId("Create an ad group", "tiktok"), vec(1));
+    addVector(chunkId("Rate limits", "tiktok"), vec(1));
+    addVector(chunkId("Comments", "tiktok"), vec(1));
+
+    const results = await searchService.searchDocs("ad", undefined, 1);
+
+    assert.equal(results.length, 1);
 });

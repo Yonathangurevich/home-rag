@@ -45,6 +45,16 @@ class AppConfig {
     // wait after a failed embed before retrying:
     public readonly embedWorkerErrorMs = 30000;
 
+    // docs search: results returned when no limit is given, and the most a caller may ask for:
+    public readonly docSearchDefaultLimit = 8;
+    public readonly docSearchMaxLimit = 20;
+
+    // each search side returns its top 30 before the merge (AD-11):
+    public readonly docSearchCandidates = 30;
+
+    // snippet length for a chunk found only by vector search:
+    public readonly docSnippetChars = 300;
+
 }
 
 export const appConfig = new AppConfig();
