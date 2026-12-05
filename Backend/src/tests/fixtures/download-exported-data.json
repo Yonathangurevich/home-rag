@@ -1,0 +1,74 @@
+{
+  "title": "Download exported data",
+  "slug": "download-exported-data",
+  "url": "https://business-api.tiktok.com/portal/docs/download-exported-data/v1.3",
+  "scrapedAt": "2026-08-14T12:49:23.552Z",
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "Use this endpoint to download the exported blocked words when an export task completes. The downloaded file is in CSV format."
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Comparing v1.2 and v1.3"
+    },
+    {
+      "type": "paragraph",
+      "text": "The following table outlines the differences between v1.2 and v1.3 endpoints."
+    },
+    {
+      "type": "table",
+      "text": "Changes | v1.2 | v1.3\nEndpoint path | /v1.2/blockedword/task/download/ | /v1.3/blockedword/task/download/\nRequest parameter data type | advertiser_id: number | advertiser_id: string"
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Request"
+    },
+    {
+      "type": "paragraph",
+      "text": "Endpoint https://business-api.tiktok.com/open_api/v1.3/blockedword/task/download/"
+    },
+    {
+      "type": "paragraph",
+      "text": "Method GET"
+    },
+    {
+      "type": "paragraph",
+      "text": "Header"
+    },
+    {
+      "type": "table",
+      "text": "Field | Type | Description\nAccess-Token required | string | Authorized access token. For details, see Authentication."
+    },
+    {
+      "type": "paragraph",
+      "text": "Parameters"
+    },
+    {
+      "type": "table",
+      "text": "Field | Type | Description\nadvertiser_id required | string | Advertiser ID\ntask_id Required | string | Task ID"
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Example"
+    },
+    {
+      "type": "code",
+      "language": "curl",
+      "text": "curl --get -H \"Access-Token:xxx\" \\\n--data-urlencode \"advertiser_id=ADVERTISER_ID\" \\\n--data-urlencode \"task_id=TASK_ID\" \\\nhttps://business-api.tiktok.com/open_api/v1.3/blockedword/task/download"
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Response"
+    },
+    {
+      "type": "paragraph",
+      "text": "A CSV file will be returned in the response."
+    }
+  ],
+  "text": "# Download exported data\n\nUse this endpoint to download the exported blocked words when an export task completes. The downloaded file is in CSV format.\n\n### Comparing v1.2 and v1.3\n\nThe following table outlines the differences between v1.2 and v1.3 endpoints.\n\nChanges | v1.2 | v1.3\nEndpoint path | /v1.2/blockedword/task/download/ | /v1.3/blockedword/task/download/\nRequest parameter data type | advertiser_id: number | advertiser_id: string\n\n### Request\n\nEndpoint https://business-api.tiktok.com/open_api/v1.3/blockedword/task/download/\n\nMethod GET\n\nHeader\n\nField | Type | Description\nAccess-Token required | string | Authorized access token. For details, see Authentication.\n\nParameters\n\nField | Type | Description\nadvertiser_id required | string | Advertiser ID\ntask_id Required | string | Task ID\n\n#### Example\n\n```curl\ncurl --get -H \"Access-Token:xxx\" \\\n--data-urlencode \"advertiser_id=ADVERTISER_ID\" \\\n--data-urlencode \"task_id=TASK_ID\" \\\nhttps://business-api.tiktok.com/open_api/v1.3/blockedword/task/download\n```\n\n### Response\n\nA CSV file will be returned in the response."
+}
