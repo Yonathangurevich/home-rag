@@ -1,6 +1,6 @@
 # PRD: Home RAG
 
-> Status: sections 1–8 **approved** (2026-10-16). **Section 9 (documentation sources) is a draft, awaiting approval** (2026-12-05). Items marked **[Assumption]** are not confirmed yet. Please confirm or correct them.
+> Status: sections 1–8 **approved** (2026-10-16). section 9 (documentation sources) **approved** (2026-12-05). Items marked **[Assumption]** are not confirmed yet. Please confirm or correct them.
 
 ## 1. Background and Objectives
 
@@ -127,7 +127,7 @@ The searchable text of an entry is **title + description + tags only**. The cont
 
 ### Security and Privacy
 - A static bearer token, from an environment variable, is required on every request.
-- The server is reachable only on the LAN or over a VPN, never exposed to the public internet. **Changed by §9:** `/mcp` is also reachable publicly through a Cloudflare Tunnel, protected by OAuth.
+- The server is reachable only on the LAN or over a VPN, never exposed to the public internet. **Changed by §9:** `/mcp` is also reachable publicly through a Cloudflare Tunnel, protected by the API key (see §9 Security).
 - All tool input is validated with zod.
 - SQL is always parameterized.
 
@@ -187,7 +187,7 @@ These are all the items marked **[Assumption]** in sections 4 and 5. Please conf
 - ~~**Tag filter with nearest-neighbour search**~~ **Resolved** in ARCHITECTURE.md AD-6: a KNN query with `entry_id IN (...)` gives exact results, verified.
 - **Search quality:** it depends on agents writing good descriptions. The tool descriptions must guide them.
 
-## 9. Extension: Documentation sources (draft, 2026-12-05)
+## 9. Extension: Documentation sources (approved 2026-12-05)
 
 ### Purpose
 Make scraped documentation sites searchable by AI agents through the same MCP server. The first source is the **TikTok Business API docs** (944 pages, ~8.5M characters, ~2,000 code examples), scraped by a separate project (`rag-tok`) that sends the pages to the NAS.
@@ -223,10 +223,10 @@ An entry is a short item with an agent-written description, and only its metadat
 2. A page is identified by `(source, slug)`. Re-sending a page with the same content hash changes nothing.
 3. Replacing a page is **atomic**: its old chunks, keyword rows and vectors are removed in the same transaction that writes the new ones.
 4. Chunks follow the page's headings (a chunk never cuts a code example from the section it belongs to). A section longer than the chunk limit is split at block boundaries.
-5. **[Assumption]** Search defaults to 8 results, maximum 20.
-6. **[Assumption]** One tool response is capped at ~40,000 characters; longer pages are returned in parts with a `nextCursor`.
+5. Search defaults to 8 results, maximum 20.
+6. One tool response is capped at ~40,000 characters; longer pages are returned in parts with a `nextCursor`.
 7. Any text the agent sends as a query is treated as plain words. Characters that mean something in the keyword-search syntax can never cause an error.
-8. **[Assumption]** Pages missing from a new scrape are **not** deleted automatically (deferred).
+8. Pages missing from a new scrape are **not** deleted automatically (deferred).
 
 ### Acceptance Criteria
 - After ingesting the TikTok docs, for a set of ~15 real questions written in advance, the right page is in the **top 5** for at least 13.
@@ -234,12 +234,12 @@ An entry is a short item with an agent-written description, and only its metadat
 - Re-sending all pages unchanged writes nothing and embeds nothing.
 - A query full of special characters (`"`, `*`, `(`, `NEAR`, `-`) returns results or an empty list, never an internal error.
 - An ingest batch that fails part-way leaves every page either fully old or fully new.
-- The MCP works from Claude Code and Desktop (LAN token) and from claude.ai and the phone app (OAuth).
+- The MCP works from Claude Code and Desktop, and from claude.ai and the phone app (see Security).
 
 ### Security
-- `/mcp` accepts either the static bearer token (LAN/VPN) or an OAuth access token (public).
-- The public hostname exposes only `/mcp` and the OAuth endpoints. `/api/docs/*` (ingest) is LAN-only and needs its own `INGEST_TOKEN`.
-- **[Assumption]** OAuth is single-user: approving a client requires an owner passphrase from the environment.
+- `/mcp` requires the API key, sent as `Authorization: Bearer <key>` **or** `X-API-KEY: <key>`. Anything else gets `401 Unauthorized`. The same rule applies on the LAN and through the tunnel.
+- The public hostname exposes only `/mcp`. `/api/docs/*` (ingest) is LAN-only and needs its own `INGEST_TOKEN`, sent the same two ways.
+- **To verify first in M8:** whether claude.ai and the phone app can send a static header. If they only support OAuth, OAuth is added for those clients **in front of** the same key check, and the key stays required for every other client.
 
 ### Out of Scope (docs)
 - Writing or editing docs through MCP.
