@@ -111,3 +111,85 @@ test("a failing embed writes nothing", async () => {
     assert.equal(vectors(), 0);
     assert.equal(worker.pendingCount(), 2);
 });
+
+// poll until the check passes, throw on timeout:
+async function waitUntil(check: () => boolean, timeoutMs = 2000): Promise<void> {
+    const end = Date.now() + timeoutMs;
+    while (!check()) {
+        if (Date.now() > end) {
+            throw new Error("waitUntil timed out");
+        }
+        await new Promise(resolve => setTimeout(resolve, 10));
+    }
+}
+
+test("the loop embeds every queued chunk", async (t) => {
+    const { worker, ingest, vectors } = setup();
+    ingest([
+        { type: "heading", level: 2, text: "A" },
+        { type: "paragraph", text: "alpha text" },
+        { type: "heading", level: 2, text: "B" },
+        { type: "paragraph", text: "beta text" },
+        { type: "heading", level: 2, text: "C" },
+        { type: "paragraph", text: "gamma text" },
+    ]);
+    t.after(() => worker.stop());
+
+    worker.start(10, 10);
+    await waitUntil(() => worker.pendingCount() === 0);
+    await worker.stop();
+
+    assert.equal(vectors(), 3);
+});
+
+test("a failing embed never stops the loop", async (t) => {
+    let calls = 0;
+    const { worker, ingest, vectors } = setup(async () => {
+        calls++;
+        if (calls <= 2) {
+            throw new Error("model down");
+        }
+        return new Float32Array(768).fill(0.1);
+    });
+    ingest();
+    t.after(() => worker.stop());
+
+    // silence the expected error log:
+    const consoleError = console.error;
+    console.error = () => undefined;
+    try {
+        worker.start(10, 10);
+        await waitUntil(() => worker.pendingCount() === 0);
+    }
+    finally {
+        console.error = consoleError;
+        await worker.stop();
+    }
+
+    assert.equal(vectors(), 2);
+    assert.ok(calls >= 4);
+});
+
+test("start twice runs one loop", async (t) => {
+    let active = 0;
+    let maxActive = 0;
+    const { worker, ingest, vectors } = setup(async () => {
+
+        // count the calls running at the same time:
+        active++;
+        maxActive = Math.max(maxActive, active);
+        await new Promise(resolve => setTimeout(resolve, 5));
+        active--;
+        return new Float32Array(768).fill(0.1);
+    });
+    ingest();
+    t.after(() => worker.stop());
+
+    worker.start(10, 10);
+    worker.start(10, 10);
+    await waitUntil(() => worker.pendingCount() === 0);
+    await worker.stop();
+
+    assert.equal(vectors(), 2);
+    assert.equal(maxActive, 1);
+});

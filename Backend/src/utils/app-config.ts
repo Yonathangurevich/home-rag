@@ -33,6 +33,12 @@ class AppConfig {
     // the scraper sends at most 50 pages per request (AD-15):
     public readonly ingestMaxPages = 50;
 
+    // wait when the embed queue is empty:
+    public readonly embedWorkerIdleMs = 5000;
+
+    // wait after a failed embed before retrying:
+    public readonly embedWorkerErrorMs = 30000;
+
 }
 
 export const appConfig = new AppConfig();
