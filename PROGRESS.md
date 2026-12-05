@@ -6,7 +6,8 @@
 - **Milestone 2 (Tags, end to end over MCP): ✅ completed 2026-10-30.**
 - **Milestone 3 (Save, get, search): ✅ completed 2026-12-05.**
 - **Milestone 4 (Docs: storage and ingest): ✅ completed 2026-12-05.**
-- **Current:** Milestone 5 (Docs: search and tools), **Task 5.1**: `buildFtsQuery`. Tasks 5.1–5.7 in MILESTONES.md.
+- **Current:** Milestone 5 (Docs: search and tools), **Task 5.2**: keyword + vector search.
+- **5.1 done (2026-12-05, Haiku + Opus review):** `utils/fts-query.ts`: `buildFtsQuery(text)` lower-cases, keeps `[a-z0-9_/.-]`, drops words with no letter/digit, de-duplicates, max 12, quotes each word, joins with `OR`; nothing left → `null`. 7 tests on a real FTS5 table (exact API paths match, 13 hostile inputs never throw, `AND` is a plain word, 5,000-char input). Mutation check: without the quotes, 4 tests fail. `npm test`: 129 pass.
 - **Full ingest on the laptop (2026-12-05):** all 944 pages sent in 19 batches (1.6 s): 924 inserted, 20 unchanged, 0 rejected, 4,416 chunks; embedding in the background (~40 min).
 - **M5 question set started (2026-12-05):** the owner wrote 6 questions (video list → comments → order → rate limits → reply → reply length); pages and key facts checked by hand in `EVAL-TIKTOK.md`. Found while checking: the scraper builds URLs from sidebar titles, so 45 repeated titles hide their section-specific pages (Accounts API rate limits and authentication among them); 101 more pages were empty in the last run. Added to M6 acceptance.
 - **4.12 done (2026-12-05, Opus):** real server, real model. 20 TikTok pages → 99 chunks, drained in 53.4 s (~540 ms/chunk), peak 1.46 GB, 0 errors; re-send → 20 unchanged. `data/rag.db` now holds these 20 pages (source `tiktok-business-api`). Found while restarting: stopping a background `npx tsx` task leaves the node process running on port 4000; the new server then logs "Listening" but gets no requests (old code answered 404). Kill the whole process tree before restarting.
