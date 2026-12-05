@@ -11,10 +11,16 @@
 | M1 ✅ | Foundation | The app boots, creates the final schema, warms up the model (text-only), and has transactions and tests | none |
 | M2 ✅ | Tags, end to end over MCP | The first real tools, `list_tags` and `add_tag`, callable from MCP Inspector over HTTP with a bearer token | M1 |
 | **M3** | **Save, get, search** | `save_entry`, `get_entry`, `search_entries` (with the tag filter) | M2 |
-| M4 | Update and versions | `update_entry`, `list_versions`, `get_version`, `restore_version`, all atomic | M3 |
-| M5 | Delete and list | `delete_entry` (soft), `list_entries`. The full MVP toolset. | M4 |
-| M6 | Docker on the NAS | Container running on the NAS, data on a volume, Claude Code connected over LAN/VPN | M5 |
-| M7 | Real-use tuning | Tool descriptions tuned from real use, logging reviewed, open issues closed | M6 |
+| M4 | Docs: storage and ingest | Docs schema, `chunkPage`, `POST /api/docs/pages`, background embed worker | M3 |
+| M5 | Docs: search and tools | Hybrid `search_docs` + the 4 read tools, tested against real TikTok pages | M4 |
+| M6 | rag-tok: slim scraper + sender | rag-tok on GitHub: scrape + `npm run send` to the NAS, no OpenAI, no secrets | M4 (the ingest contract) |
+| M7 | Docker on the NAS | Container on the NAS, full TikTok ingest, Claude Code connected over LAN/VPN | M5, M6 |
+| M8 | Public access | Cloudflare Tunnel (5th tunnel) + API key; claude.ai and the phone app connected | M7 |
+| M9 | Entries: update and versions | `update_entry`, `list_versions`, `get_version`, `restore_version`, all atomic | M3 |
+| M10 | Entries: delete and list | `delete_entry` (soft), `list_entries`. The full entries toolset. | M9 |
+| M11 | Real-use tuning | Tool descriptions tuned from real use, logging reviewed, open issues closed | M8 |
+
+> **Changed 2026-12-05 (approved):** documentation sources were added (PRD §9, ARCHITECTURE §10). The old M4/M5 (versions, delete) move to M9/M10, because the TikTok docs need neither. The old M6/M7 become M7/M11, and public access (M8) is new.
 
 Why this order:
 - **M2** is the first *vertical slice*. It's a tiny feature (tags), but it goes through every layer: MCP → service → DAL → DB, plus auth. Every later milestone is "more tools on a path that already works".
@@ -164,18 +170,69 @@ Why this order:
 - [sqlite-vec KNN queries](https://alexgarcia.xyz/sqlite-vec/features/knn.html)
 - [EmbeddingGemma model card](https://huggingface.co/google/embeddinggemma-2)
 
-## Milestone 4: Update and versions
+## Milestone 4: Docs: storage and ingest
+- **Goal:** pages sent by a scraper are stored, chunked, keyword-indexed and queued for embedding (ARCHITECTURE AD-9, AD-10, AD-15).
+- **Acceptance:**
+  - [ ] EmbeddingGemma 2's maximum input length is checked, and the 6,000-character chunk limit is confirmed or changed (first task, before code).
+  - [ ] `chunkPage` is pure and unit-tested on real saved TikTok pages: headings split, code stays with its section, the 249K-char page is split, empty sections dropped.
+  - [ ] Ingest is per-page atomic: a forced failure mid-page leaves the old page intact (counts of all 4 doc tables checked).
+  - [ ] Re-sending an unchanged page writes nothing; a changed page leaves no orphan FTS or vector rows (R-6).
+  - [ ] The worker embeds queued chunks, resumes after a restart, and discards a vector whose chunk was replaced meanwhile.
+  - [ ] `POST /api/docs/pages` needs `INGEST_TOKEN` (not `MCP_TOKEN`), rejects bad pages one by one, accepts a 5 MB body.
+- **Tasks:** broken down when M3 is done.
+
+## Milestone 5: Docs: search and tools
+- **Goal:** an agent answers TikTok API questions from the docs (AD-11, AD-12, AD-13).
+- **Acceptance:**
+  - [ ] `buildFtsQuery` is pure; hostile input (`" * ( NEAR - AND`, empty, 5,000 chars) never throws on a real FTS5 table.
+  - [ ] RRF merge tested with hand-made vectors and FTS rows: a chunk found by both sides ranks first.
+  - [ ] The 5 tools are registered through `toolLogger.run`, with agent-ready descriptions and capped outputs (`nextCursor`).
+  - [ ] A question set of ~15 real TikTok questions, written **before** tuning: the right page is in the top 5 for ≥ 13. Exact-term queries hit in the top 3.
+  - [ ] Claude Code connected over the LAN answers 3 real questions with correct URLs.
+
+## Milestone 6: rag-tok: slim scraper + sender
+- **Goal:** the scraper project only scrapes and sends; it lives on GitHub with no secrets.
+- **Acceptance:**
+  - [ ] OpenAI, LlamaIndex, `pg`, the Express query route and the Frontend are removed; `npm run scrape` still matches the saved pages.
+  - [ ] `npm run send` posts `data/pages` in batches (≤ 50 pages / 5 MB), retries a failed batch, prints the server's counts, and is safe to re-run.
+  - [ ] No secret anywhere in the history: `.env.example` holds placeholders only; the leaked Railway password is rotated or the DB deleted.
+  - [ ] Pushed to `github.com/Yonathangurevich/rag-tok`; the README documents the ingest contract.
+
+## Milestone 7: Docker on the NAS
+- **Goal:** the service runs on the NAS 24/7 with the TikTok docs fully embedded.
+- **Acceptance:** survives a container restart and a NAS reboot; data persists on the volume; full ingest done, with embed time and RAM measured (R-2, R-7); Claude Code connects from the LAN and over the VPN.
+
+## Milestone 8: Public access
+- **Goal:** the same MCP works from claude.ai and the phone app (AD-14).
+- **Acceptance:** first task checks whether claude.ai and the phone app can send a static header (if not: minimal OAuth for them only); `/mcp` accepts `Authorization: Bearer` or `X-API-KEY`, else `401`; only `/mcp` is public; rate limit on `/mcp`; `/api/docs/*` unreachable from the public hostname; claude.ai and the phone app call `search_docs` for real.
+
+## Milestone 9: Entries: update and versions
 - **Goal:** the full versioning rules from the PRD.
 - **Acceptance:** an update creates version n+1; an old version can be read exactly; a restore creates a new version; an update that fails partway changes nothing.
 
-## Milestone 5: Delete and list
-- **Goal:** the MVP toolset is complete.
+## Milestone 10: Entries: delete and list
+- **Goal:** the entries toolset is complete.
 - **Acceptance:** a deleted entry is hidden from search, list and get, and its rows still exist; `list_entries` filters by tag.
 
-## Milestone 6: Docker on the NAS
-- **Goal:** the service runs on the NAS 24/7.
-- **Acceptance:** survives a container restart and a NAS reboot; data persists; Claude Code connects from the LAN and over the VPN.
-
-## Milestone 7: Real-use tuning
+## Milestone 11: Real-use tuning
 - **Goal:** good search quality in daily use.
 - **Acceptance:** after a week of real use, the tool descriptions are adjusted and the known issues are closed or deliberately deferred.
+
+---
+
+## Working agreement: implementation by sub-agents (from 2026-12-05)
+
+Each task is small enough to be written by a Claude Haiku sub-agent and reviewed by Claude Opus before it is marked done.
+
+1. **Spec (Opus):** the task, the exact files to touch, the acceptance checks, and the tests to add. Nothing outside the listed files.
+2. **Implement (Haiku):** writes the code and the tests, runs `npm test`, and reports the diff, the test output, and anything it was unsure about.
+3. **Review (Opus):** reads the diff against this file, ARCHITECTURE.md and the rules below; runs `npm test`; for key tests, a mutation check (break the code, the test must fail). Sends it back to Haiku with specific fixes, or accepts it.
+4. **Record:** PROGRESS.md updated, one commit per task: `M<n>.<task> done: <what>`.
+
+**Style rules the sub-agents follow** (match the existing code, do not "improve" it):
+- One class per file with a singleton export: `export class X {…}` + `export const x = new X(…)`. Services get `Dal` (and the embedder) through the constructor.
+- Plain parameterized SQL through `dal.executeRun / executeGet / executeAll` and `dal.transaction(fn)`. No ORM, no query builder, never string-concatenated values. **No `await` inside `transaction`.**
+- Expected problems throw `ClientError(StatusCode.X, "agent-readable message")`. Every tool goes through `toolLogger.run`.
+- Short `// what this step does:` comments above steps, as in `entry-service.ts`.
+- Tests: `node:test` + `node:assert/strict`, a `setup()` helper, `new Dal(":memory:")`, a fake embedder. Only tests that check a rule from the PRD or ARCHITECTURE; no tests that only repeat the implementation.
+- No new dependencies without asking.

@@ -24,6 +24,11 @@
 | Embedding model | EmbeddingGemma 2 (`onnx-community/embeddinggemma-2-ONNX`), q8, 768 dims, text-only |
 | Prompt formats | query `task: search result \| query: …`; document `title: … \| text: {description} Tags: …` |
 | Architecture | approved, see ARCHITECTURE.md AD-1 to AD-8 |
+| Documentation sources (2026-12-05, approved) | new docs domain in home-rag: pages → chunks, chunk content embedded with EmbeddingGemma 2, hybrid FTS5 + vector search (PRD §9, ARCHITECTURE AD-9 to AD-15) |
+| First docs source | TikTok Business API docs, sent by the `rag-tok` scraper (scrape + send only; OpenAI, LlamaIndex, Railway Postgres dropped) |
+| Remote access (2026-12-05, approved) | 5th Cloudflare Tunnel on the owner's domain; `/mcp` needs the key as `Bearer` or `X-API-KEY`, else 401. claude.ai/phone header support verified in M8 task 1 |
+| Order (2026-12-05) | finish M3 → docs (M4, M5) → rag-tok (M6) → Docker (M7) → public (M8) → versions/delete (M9, M10) |
+| Implementation | Haiku sub-agents write each task; Opus reviews and verifies (MILESTONES.md, working agreement) |
 
 ## Completed Work
 ### M1: Foundation (2026-10-23)
@@ -54,5 +59,11 @@
 
 - Wrong token in Inspector shows "Dynamic Client Registration rejected (404 /register)": our 401 makes the client try OAuth, which we don't offer. Expected; optional `WWW-Authenticate: Bearer` header still pending.
 
+- **Bug, fix in 3.6:** `searchEntries` returns `distance: r.distance - 1` (negative). AD-6 says `score = 1 - distance`, and the PRD output field is `score`.
+- **rag-tok:** `.env.example` in the old tiktok-scraper project contains a real Railway Postgres password. Rotate it (or delete the Railway DB, which is now unused and empty) before anything is pushed.
+
+- `cyber.isValideBearer(header, "")` would accept `Bearer ` + empty token if the expected key were empty. The start checker prevents an empty key, but the function should also return `false` for an empty expected value. Fix when `X-API-KEY` is added (M8).
+- A fresh clone needs `Backend/.env` with `MCP_TOKEN` (≥ 32 chars) or the 2 HTTP tests fail with 401.
+
 ## Blockers
-- None.
+- None. PRD §9, ARCHITECTURE §10 and the roadmap approved 2026-12-05.

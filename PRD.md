@@ -1,6 +1,6 @@
 # PRD: Home RAG
 
-> Status: **Draft, awaiting approval**. Items marked **[Assumption]** are not confirmed yet. Please confirm or correct them.
+> Status: sections 1–8 **approved** (2026-10-16). **Section 9 (documentation sources) is a draft, awaiting approval** (2026-12-05). Items marked **[Assumption]** are not confirmed yet. Please confirm or correct them.
 
 ## 1. Background and Objectives
 
@@ -127,7 +127,7 @@ The searchable text of an entry is **title + description + tags only**. The cont
 
 ### Security and Privacy
 - A static bearer token, from an environment variable, is required on every request.
-- The server is reachable only on the LAN or over a VPN, never exposed to the public internet.
+- The server is reachable only on the LAN or over a VPN, never exposed to the public internet. **Changed by §9:** `/mcp` is also reachable publicly through a Cloudflare Tunnel, protected by OAuth.
 - All tool input is validated with zod.
 - SQL is always parameterized.
 
@@ -162,9 +162,9 @@ The searchable text of an entry is **title + description + tags only**. The cont
 
 ### Excluded
 - Any UI or frontend, and a REST API.
-- Public internet exposure, OAuth, multiple users.
+- Multiple users. (Public exposure and OAuth: now in scope, see §9.)
 - Backend-side LLM calls (e.g. auto-generated descriptions).
-- Embedding the content, chunking, hybrid keyword search.
+- Embedding the content, chunking, hybrid keyword search **for entries**. (Documentation sources do all three, see §9.)
 
 ### Deferred
 - Collections or projects.
@@ -186,3 +186,63 @@ These are all the items marked **[Assumption]** in sections 4 and 5. Please conf
 - **Model on the NAS:** RAM use and cold-start time.
 - ~~**Tag filter with nearest-neighbour search**~~ **Resolved** in ARCHITECTURE.md AD-6: a KNN query with `entry_id IN (...)` gives exact results, verified.
 - **Search quality:** it depends on agents writing good descriptions. The tool descriptions must guide them.
+
+## 9. Extension: Documentation sources (draft, 2026-12-05)
+
+### Purpose
+Make scraped documentation sites searchable by AI agents through the same MCP server. The first source is the **TikTok Business API docs** (944 pages, ~8.5M characters, ~2,000 code examples), scraped by a separate project (`rag-tok`) that sends the pages to the NAS.
+
+### Why entries don't fit
+An entry is a short item with an agent-written description, and only its metadata is embedded. A documentation page has no description: the answer is *inside* the content, and agents search for exact terms such as `/adgroup/create/` or `optimization_goal`. So documentation gets its own domain: pages split into chunks, the chunk content embedded, plus keyword search.
+
+### Consumers and Use Cases
+1. **Ask the docs:** "How do I create a lead-generation ad group?" The agent calls `search_docs`, reads the best chunks, and answers with the page URL.
+2. **Exact term:** "What values can `optimization_goal` take?" Keyword search finds the exact field, even where meaning-based search ranks it low.
+3. **Read a whole page:** the agent opens a page in order, in parts if it is long.
+4. **Browse:** the agent lists sources and the pages of a source.
+5. **Refresh:** the scraper re-sends pages. Unchanged pages are skipped, and changed pages are replaced.
+6. **Anywhere:** the owner asks from Claude Desktop, Claude Code, claude.ai or the phone app.
+
+### Main Flows
+- **Ingest:** the scraper sends `POST /api/docs/pages` with a batch of pages. For each page the server compares a content hash and skips it if unchanged; otherwise it splits the page into chunks and, in one transaction, replaces the page, its chunks and their keyword index. The chunks are queued for embedding.
+- **Embed (background):** a worker embeds queued chunks one at a time and writes each vector. Keyword search works immediately; meaning-based search fills in as vectors arrive.
+- **Search:** keyword search and vector search run separately and are merged into one ranking. Results are metadata and a short snippet, never the full chunk.
+- **Read:** `get_doc_chunk` returns one chunk in full; `get_doc_page` returns a page's chunks in order, in parts.
+
+### MCP Tools
+| Tool | Input | Output |
+|---|---|---|
+| `search_docs` | `query`, `source?`, `limit?` | `[{ chunkId, source, pageTitle, heading, url, snippet, score }]` |
+| `get_doc_chunk` | `chunkId` | `{ chunkId, pageTitle, heading, url, content }` |
+| `get_doc_page` | `source`, `slug`, `cursor?` | `{ title, url, chunks: [...], nextCursor }` |
+| `list_doc_sources` | none | `[{ name, pages, chunks, pendingEmbeddings }]` |
+| `list_doc_pages` | `source`, `prefix?`, `cursor?` | `{ pages: [{ slug, title }], nextCursor }` |
+
+### Business Rules
+1. Documentation is **read-only over MCP**. Only the ingest endpoint writes it.
+2. A page is identified by `(source, slug)`. Re-sending a page with the same content hash changes nothing.
+3. Replacing a page is **atomic**: its old chunks, keyword rows and vectors are removed in the same transaction that writes the new ones.
+4. Chunks follow the page's headings (a chunk never cuts a code example from the section it belongs to). A section longer than the chunk limit is split at block boundaries.
+5. **[Assumption]** Search defaults to 8 results, maximum 20.
+6. **[Assumption]** One tool response is capped at ~40,000 characters; longer pages are returned in parts with a `nextCursor`.
+7. Any text the agent sends as a query is treated as plain words. Characters that mean something in the keyword-search syntax can never cause an error.
+8. **[Assumption]** Pages missing from a new scrape are **not** deleted automatically (deferred).
+
+### Acceptance Criteria
+- After ingesting the TikTok docs, for a set of ~15 real questions written in advance, the right page is in the **top 5** for at least 13.
+- A search for an exact field or endpoint name (e.g. `optimization_goal`, `/adgroup/create/`) returns a chunk containing it in the top 3.
+- Re-sending all pages unchanged writes nothing and embeds nothing.
+- A query full of special characters (`"`, `*`, `(`, `NEAR`, `-`) returns results or an empty list, never an internal error.
+- An ingest batch that fails part-way leaves every page either fully old or fully new.
+- The MCP works from Claude Code and Desktop (LAN token) and from claude.ai and the phone app (OAuth).
+
+### Security
+- `/mcp` accepts either the static bearer token (LAN/VPN) or an OAuth access token (public).
+- The public hostname exposes only `/mcp` and the OAuth endpoints. `/api/docs/*` (ingest) is LAN-only and needs its own `INGEST_TOKEN`.
+- **[Assumption]** OAuth is single-user: approving a client requires an owner passphrase from the environment.
+
+### Out of Scope (docs)
+- Writing or editing docs through MCP.
+- Automatic deletion of pages that disappear from the site.
+- Re-ranking with an LLM, or any backend LLM call.
+- A scraper inside home-rag: scraping stays in `rag-tok`.
