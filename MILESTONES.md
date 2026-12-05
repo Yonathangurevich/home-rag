@@ -203,7 +203,7 @@ Why this order:
   - [ ] `buildFtsQuery` is pure; hostile input (`" * ( NEAR - AND`, empty, 5,000 chars) never throws on a real FTS5 table.
   - [ ] RRF merge tested with hand-made vectors and FTS rows: a chunk found by both sides ranks first.
   - [ ] The 5 tools are registered through `toolLogger.run`, with agent-ready descriptions and capped outputs (`nextCursor`).
-  - [ ] A question set of ~15 real TikTok questions, written **before** tuning: the right page is in the top 5 for ≥ 13. Exact-term queries hit in the top 3.
+  - [ ] A question set of ~15 real TikTok questions, written **before** tuning: the right page is in the top 5 for ≥ 13. Exact-term queries hit in the top 3. Started in [EVAL-TIKTOK.md](EVAL-TIKTOK.md): 6 owner questions (2026-12-05), one of which (rate limits) has no page yet and must get an honest "not in the docs".
   - [ ] Claude Code connected over the LAN answers 3 real questions with correct URLs.
 
 ## Milestone 6: rag-tok: slim scraper + sender
@@ -211,6 +211,7 @@ Why this order:
 - **Acceptance:**
   - [ ] OpenAI, LlamaIndex, `pg`, the Express query route and the Frontend are removed; `npm run scrape` still matches the saved pages.
   - [ ] `npm run send` posts `data/pages` in batches (≤ 50 pages / 5 MB), retries a failed batch, prints the server's counts, and is safe to re-run.
+  - [ ] The scraper follows the real link of each sidebar item, not a URL built from the title: today 45 repeated titles ("Overview", "FAQs", "Authentication", "Rate limits", …) hide the section-specific pages (e.g. the Accounts API rate limits). The 101 pages that came back empty are retried and the rest explained (EVAL-TIKTOK.md note).
   - [ ] No secret anywhere in the history: `.env.example` holds placeholders only; the leaked Railway password is rotated or the DB deleted.
   - [ ] Pushed to `github.com/Yonathangurevich/rag-tok`; the README documents the ingest contract.
 
