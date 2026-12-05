@@ -55,6 +55,12 @@ class AppConfig {
     // snippet length for a chunk found only by vector search:
     public readonly docSnippetChars = 300;
 
+    // one tool response stays under ~40,000 characters (AD-13):
+    public readonly docResponseMaxChars = 40000;
+
+    // pages per list_doc_pages call:
+    public readonly docListPageSize = 200;
+
 }
 
 export const appConfig = new AppConfig();
