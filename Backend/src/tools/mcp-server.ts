@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp";
 import { tagToolsRegister } from "./tag-tools-register";
+import { entryToolsRegister } from "./entry-tools-register";
 
 class HomeRagMcpServer {
 
@@ -14,6 +15,9 @@ class HomeRagMcpServer {
         // register the tools:
         tagToolsRegister.registerGetAllTagsTool(mcpServer);
         tagToolsRegister.registerAddTagTool(mcpServer);
+        entryToolsRegister.registerSaveEntryTool(mcpServer);
+        entryToolsRegister.registerGetEntryTool(mcpServer);
+        entryToolsRegister.registerSearchEntriesTool(mcpServer);
 
         // return mcp server:
         return mcpServer
