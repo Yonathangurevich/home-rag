@@ -202,7 +202,7 @@ Why this order:
 - **Acceptance:**
   - [x] `buildFtsQuery` is pure; hostile input (`" * ( NEAR - AND`, empty, 5,000 chars) never throws on a real FTS5 table.
   - [x] RRF merge tested with hand-made vectors and FTS rows: a chunk found by both sides ranks first.
-  - [ ] The 5 tools are registered through `toolLogger.run`, with agent-ready descriptions and capped outputs (`nextCursor`).
+  - [x] The 5 tools are registered through `toolLogger.run`, with agent-ready descriptions and capped outputs (`nextCursor`).
   - [ ] A question set of ~15 real TikTok questions, written **before** tuning: the right page is in the top 5 for ≥ 13. Exact-term queries hit in the top 3. Started in [EVAL-TIKTOK.md](EVAL-TIKTOK.md): 6 owner questions (2026-12-05), one of which (rate limits) has no page yet and must get an honest "not in the docs".
   - [ ] Claude Code connected over the LAN answers 3 real questions with correct URLs.
 - **Tasks** (each ends with `npm test` green and one commit `M5.<n> done: …`):
@@ -210,7 +210,7 @@ Why this order:
   - [x] **5.2** `DocsSearchService`: `keywordSearch(text, sourceId?, k)` (FTS5 `bm25` order + `snippet()`) and `vectorSearch(vector, sourceId?, k)` (KNN with the AD-6 `IN` source filter), each returning ranked chunk ids. Tests with hand-made vectors and rows, incl. the source filter inside the KNN (15 min)
   - [x] **5.3** Pure `mergeByRank(lists, k = 60)` (RRF, AD-11) + `searchDocs(query, source?, limit = 8, max 20)`: validate, resolve the source (unknown → 404 naming the known sources), embed the query, run both sides (top 30 each), merge, return `{ chunkId, source, pageTitle, heading, url, snippet, score }`. A model failure stays an error (no silent keyword-only fallback). Tests: a chunk found by both sides ranks first; a vector-only chunk gets a 300-char snippet (15 min)
   - [x] **5.4** `DocsReadService`: `getChunk(id)`, `getPage(source, slug, cursor?)` (chunks in order, ≤ 40,000 chars per part, `nextCursor` = next ordinal), `listSources()` (pages, chunks, pendingEmbeddings), `listPages(source, prefix?, cursor?)` (capped, `nextCursor`). Tests incl. the 187K-char `location-ids` page read in parts with nothing lost (15 min)
-  - [ ] **5.5** Register `search_docs`, `get_doc_chunk`, `get_doc_page`, `list_doc_sources`, `list_doc_pages` through `toolLogger.run`, with agent-ready descriptions (search first, then read the chunk; cite the URL; say "not documented" when nothing relevant is found). `tools/list` test: 10 tools (15 min)
+  - [x] **5.5** Register `search_docs`, `get_doc_chunk`, `get_doc_page`, `list_doc_sources`, `list_doc_pages` through `toolLogger.run`, with agent-ready descriptions (search first, then read the chunk; cite the URL; say "not documented" when nothing relevant is found). `tools/list` test: 10 tools (15 min)
   - [ ] **5.6** `npm run eval`: runs every question in `EVAL-TIKTOK.md` (kept as `src/eval/tiktok-eval.json`) through `searchDocs` on the real DB and prints top-5 hit and rank per question. Add ~4 exact-term questions. Baseline before any tuning (15 min)
   - [ ] **5.7** Claude Code over MCP answers 3 owner questions from the set with correct URLs and honest "not documented" parts; note what to tune (15 min)
 
