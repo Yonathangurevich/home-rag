@@ -202,3 +202,15 @@ test("ingestBatch rethrows a non-ClientError instead of rejecting the page", () 
 
     assert.throws(() => broken.ingestBatch("tiktok", [makePage({ slug: "a" })]), /disk full/);
 });
+
+test("getStatus counts pages, chunks and pending chunks per source", () => {
+    const { service } = setup();
+    service.ingestBatch("tiktok", [makePage({ slug: "a" })]);
+
+    assert.deepEqual(service.getStatus(), {
+        sources: [
+            { name: "test", pages: 0, chunks: 0, pending: 0 },
+            { name: "tiktok", pages: 1, chunks: 2, pending: 2 },
+        ],
+    });
+});

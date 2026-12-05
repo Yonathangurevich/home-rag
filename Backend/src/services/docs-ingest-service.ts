@@ -146,6 +146,26 @@ export class DocsIngestService {
         return result;
     }
 
+    // counts per source: pages, chunks and chunks still waiting for a vector:
+    public getStatus(): { sources: { name: string; pages: number; chunks: number; pending: number }[] } {
+
+        // one row per source, sources without pages or chunks still show with 0:
+        const rows = this.dal.executeAll(`
+            select s.name as name,
+                   coalesce(count(distinct p.id), 0) as pages,
+                   coalesce(count(c.id), 0) as chunks,
+                   coalesce(sum(case when c.embedded = 0 then 1 else 0 end), 0) as pending
+            from doc_sources s
+            left join doc_pages p on p.source_id = s.id
+            left join doc_chunks c on c.page_id = p.id
+            group by s.id, s.name
+            order by s.name
+        `);
+
+        // copy into plain objects (node:sqlite rows have no prototype):
+        return { sources: rows.map(r => ({ name: r.name, pages: r.pages, chunks: r.chunks, pending: r.pending })) };
+    }
+
     // get the id of a source by name, create it when it does not exist yet:
     private resolveSourceId(name: string): number {
         this.dal.executeRun("insert into doc_sources (name) values (?) on conflict(name) do nothing", [name]);

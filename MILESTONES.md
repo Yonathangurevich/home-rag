@@ -181,7 +181,7 @@ Why this order:
   - [x] Ingest is per-page atomic: a forced failure mid-page leaves the old page intact (counts of all 4 doc tables checked).
   - [x] Re-sending an unchanged page writes nothing; a changed page leaves no orphan FTS or vector rows (R-6).
   - [x] The worker embeds queued chunks, resumes after a restart, and discards a vector whose chunk was replaced meanwhile.
-  - [ ] `POST /api/docs/pages` needs `INGEST_TOKEN` (not `MCP_TOKEN`), rejects bad pages one by one, accepts a 5 MB body.
+  - [x] `POST /api/docs/pages` needs `INGEST_TOKEN` (not `MCP_TOKEN`), rejects bad pages one by one, accepts a 5 MB body.
 - **Tasks** (each ends with `npm test` green and one commit `M4.<n> done: …`):
   - [x] **4.1** Check the model's maximum input length; confirm the 6,000-character chunk limit (done before M3 closed, see above)
   - [x] **4.2** Docs schema in `db/schema.sql`: `doc_sources`, `doc_pages` (unique `source_id + slug`, `content_hash`), `doc_chunks` (`page_id`, `ordinal`, `heading`, `content`, `embedded` 0/1), `doc_chunks_fts` (FTS5, rowid = chunk id), `doc_chunk_vectors` (vec0, 768, cosine). Test: schema loads on `:memory:`, and an FTS insert + `match` finds `"adgroup/create"` (15 min)
@@ -193,7 +193,7 @@ Why this order:
   - [x] **4.8** `buildChunkText(pageTitle, heading, content)` (pure, `title: {page} > {heading} | text: {content}`) + `embedChunk` in `EmbeddingService`; `DocsEmbedWorker.processNext()` per AD-10 step 2 (pick one `embedded = 0`, embed outside the transaction, then check the chunk still exists, insert vector, set `embedded = 1`). Tests with a fake embedder: embeds one, returns false when the queue is empty, discards the vector when the chunk was replaced meanwhile (15 min)
   - [x] **4.9** Worker loop started in `app.ts` after warm-up: one chunk at a time, waits when the queue is empty, a failed embed is logged and retried later (never crashes the app). Test: 3 queued chunks → all embedded; a failing embed leaves the chunk at `embedded = 0` (15 min)
   - [x] **4.10** `INGEST_TOKEN` in `appConfig` + start checker (≥ 32 chars, different from `MCP_TOKEN`); auth middleware accepts `Authorization: Bearer` or `X-API-KEY`; `isValideBearer` returns false for an empty expected key. Tests (15 min)
-  - [ ] **4.11** `docs-controller.ts`: `POST /api/docs/pages` (token check first, then `express.json({ limit: "6mb" })` on this route only, at most 50 pages), `GET /api/docs/status` (counts per source + queue length). HTTP tests: `MCP_TOKEN` → 401, 5 MB body accepted, 51 pages → 400, one bad page rejected alone (15 min)
+  - [x] **4.11** `docs-controller.ts`: `POST /api/docs/pages` (token check first, then `express.json({ limit: "6mb" })` on this route only, at most 50 pages), `GET /api/docs/status` (counts per source + queue length). HTTP tests: `MCP_TOKEN` → 401, 5 MB body accepted, 51 pages → 400, one bad page rejected alone (15 min)
   - [ ] **4.12** Real run on the laptop: send ~20 saved TikTok pages with a small script, watch the queue drain; measure ms per chunk and RAM (input for R-7) (15 min)
 
 ## Milestone 5: Docs: search and tools
