@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DocBlockModel, DocPageModel } from "../../models/doc-page-model";
 import { docChunker } from "../../utils/doc-chunker";
+import { appConfig } from "../../utils/app-config";
 
 
 function makePage(blocks: DocBlockModel[]): DocPageModel {
@@ -127,6 +128,129 @@ test("the real fixture page chunks every block", () => {
             assert.ok(headings.has(block.text.trim()), `missing chunk for heading "${block.text}"`);
         } else {
             assert.ok(chunks.some(c => c.content.includes(block.text)), `missing text "${block.text.slice(0, 60)}"`);
+        }
+    }
+
+});
+
+test("small blocks are packed together up to the max size", () => {
+
+    const max = appConfig.docChunkMaxChars;
+    const paragraph = "p".repeat(2500);
+    const page = makePage([
+        { type: "heading", level: 2, text: "A" },
+        { type: "paragraph", text: paragraph },
+        { type: "paragraph", text: paragraph },
+        { type: "paragraph", text: paragraph }
+    ]);
+
+    const chunks = docChunker.chunkPage(page);
+
+    assert.equal(chunks.length, 2);
+    assert.deepEqual(chunks.map(c => c.heading), ["A", "A"]);
+    assert.equal(chunks[0].content, paragraph + "\n\n" + paragraph);
+    assert.equal(chunks[1].content, paragraph);
+    assert.ok(chunks.every(c => c.content.length <= max));
+
+});
+
+test("a block that fits is never split", () => {
+
+    const first = "a".repeat(4000);
+    const second = "b".repeat(3000);
+    const page = makePage([
+        { type: "heading", level: 2, text: "A" },
+        { type: "paragraph", text: first },
+        { type: "paragraph", text: second }
+    ]);
+
+    const chunks = docChunker.chunkPage(page);
+
+    assert.deepEqual(chunks.map(c => c.content), [first, second]);
+
+});
+
+test("an oversized paragraph is split at line boundaries", () => {
+
+    const max = appConfig.docChunkMaxChars;
+    const text = Array.from({ length: 300 }, () => "x".repeat(99)).join("\n");
+    const page = makePage([
+        { type: "heading", level: 2, text: "A" },
+        { type: "paragraph", text }
+    ]);
+
+    const chunks = docChunker.chunkPage(page);
+
+    assert.ok(chunks.length > 1);
+    for (const chunk of chunks) {
+        assert.ok(chunk.content.length <= max, "chunk should be at most docChunkMaxChars");
+        assert.ok(!chunk.content.startsWith("\n") && !chunk.content.endsWith("\n"), "chunk should not start or end with a newline");
+    }
+    assert.equal(chunks.map(c => c.content).join("\n"), text);
+
+});
+
+test("an oversized code block keeps every piece fenced", () => {
+
+    const max = appConfig.docChunkMaxChars;
+    const text = Array.from({ length: 300 }, () => "x".repeat(99)).join("\n");
+    const page = makePage([
+        { type: "heading", level: 2, text: "A" },
+        { type: "code", language: "json", text }
+    ]);
+
+    const chunks = docChunker.chunkPage(page);
+
+    assert.ok(chunks.length > 1);
+    for (const chunk of chunks) {
+        assert.ok(chunk.content.startsWith("```json\n"), "piece should open its fence");
+        assert.ok(chunk.content.endsWith("\n```"), "piece should close its fence");
+        assert.ok(chunk.content.length <= max, "chunk should be at most docChunkMaxChars");
+    }
+
+});
+
+test("a single line longer than the max is cut into slices", () => {
+
+    const max = appConfig.docChunkMaxChars;
+    const page = makePage([
+        { type: "heading", level: 2, text: "A" },
+        { type: "paragraph", text: "y".repeat(max * 2 + 10) }
+    ]);
+
+    const chunks = docChunker.chunkPage(page);
+
+    assert.deepEqual(chunks.map(c => c.content.length), [max, max, 10]);
+
+});
+
+test("the real pages stay within the max size and lose no text", () => {
+
+    const max = appConfig.docChunkMaxChars;
+    const files = ["location-ids.json", "upload-products-via-a-json-schema.json"];
+
+    for (const file of files) {
+        const raw = readFileSync(join(__dirname, "../fixtures", file), "utf8");
+        const page = new DocPageModel(JSON.parse(raw) as DocPageModel);
+
+        const chunks = docChunker.chunkPage(page);
+
+        for (const chunk of chunks) {
+            assert.ok(chunk.content.length <= max, `${file}: chunk over ${max} characters`);
+            assert.ok(chunk.content.trim() !== "", `${file}: blank chunk`);
+        }
+
+        // every non-blank line of every block (except section headings) is in some chunk:
+        for (const block of page.blocks) {
+            if (block.type === "heading" && block.level! <= 2) {
+                continue;
+            }
+            for (const line of block.text.split("\n")) {
+                if (line.trim() === "") {
+                    continue;
+                }
+                assert.ok(chunks.some(c => c.content.includes(line)), `${file}: missing line "${line.slice(0, 60)}"`);
+            }
         }
     }
 

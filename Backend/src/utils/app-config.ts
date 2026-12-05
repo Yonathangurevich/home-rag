@@ -27,6 +27,9 @@ class AppConfig {
     // body limit for POST /mcp (content is up to 1 MB, JSON escaping can grow it several times):
     public readonly mcpBodyLimit = "4mb";
 
+    // EmbeddingGemma 2 accepts far more, but 6,000 characters (~1,500 tokens) keeps chunks focused (AD-9):
+    public readonly docChunkMaxChars = 6000;
+
 }
 
 export const appConfig = new AppConfig();
