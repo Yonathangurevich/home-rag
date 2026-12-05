@@ -5,6 +5,7 @@
     "scripts": {
         "start": "nodemon --exec tsx src/app.ts --quiet",
         "typecheck": "tsc --noEmit",
+        "eval": "tsx src/eval/run-eval.ts",
         "test": "tsc --noEmit && tsx --test \"src/tests/**/*.test.ts\""
     },
     "author": "",
