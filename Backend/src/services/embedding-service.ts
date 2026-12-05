@@ -9,6 +9,15 @@ export function buildDocumentText(title: string, description: string, tags: stri
     return `title: ${title} | text: ${description} Tags: ${tags.join(", ")}`;
 }
 
+export function buildChunkText(pageTitle: string, heading: string, content: string): string {
+
+    // the heading is skipped when it is the page title, so it is not repeated:
+    if (heading === pageTitle) {
+        return `title: ${pageTitle} | text: ${content}`;
+    }
+    return `title: ${pageTitle} > ${heading} | text: ${content}`;
+}
+
 export class EmbeddingService {
 
     // save the extractor:
@@ -61,6 +70,11 @@ export class EmbeddingService {
     // embed documents:
     public embedDocument(title: string, description: string, tags: string[]): Promise<Float32Array> {
         return this.embed(buildDocumentText(title, description, tags));
+    }
+
+    // embed one docs chunk:
+    public embedChunk(pageTitle: string, heading: string, content: string): Promise<Float32Array> {
+        return this.embed(buildChunkText(pageTitle, heading, content));
     }
 
     // default function to embed anything:

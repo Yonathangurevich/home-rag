@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildQueryText, buildDocumentText, EmbeddingService } from "../../services/embedding-service";
+import { buildQueryText, buildDocumentText, buildChunkText, EmbeddingService } from "../../services/embedding-service";
 
 test("buildQueryText uses the model's search query format", () => {
     assert.equal(buildQueryText("jwt auth"), "task: search result | query: jwt auth");
@@ -10,6 +10,11 @@ test("buildDocumentText puts title, description and tags in the model's document
     assert.equal(buildDocumentText(
         "JWT Service", "Creates and verifies JWT's", ["typescript", "auth"]
     ), "title: JWT Service | text: Creates and verifies JWT's Tags: typescript, auth");
+});
+
+test("buildChunkText puts page title, heading and content in the model's document format", () => {
+    assert.equal(buildChunkText("Create ad group", "Request", "body"), "title: Create ad group > Request | text: body");
+    assert.equal(buildChunkText("Page", "Page", "x"), "title: Page | text: x");
 });
 
 test("a failed model load is retried on the next call", async () => {

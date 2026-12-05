@@ -64,8 +64,10 @@ CREATE TABLE IF NOT EXISTS doc_pages (
     UNIQUE (source_id, slug)
 );
 
+-- AUTOINCREMENT: a chunk id is never reused after a page is re-sent, so the embed worker
+-- (and an agent holding a chunk id) can never mix up an old chunk with a new one:
 CREATE TABLE IF NOT EXISTS doc_chunks (
-    id       INTEGER PRIMARY KEY,
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
     page_id  INTEGER NOT NULL REFERENCES doc_pages(id) ON DELETE CASCADE,
     ordinal  INTEGER NOT NULL,                         -- position in the page, from 0
     heading  TEXT    NOT NULL,
