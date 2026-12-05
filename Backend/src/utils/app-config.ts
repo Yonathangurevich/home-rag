@@ -24,6 +24,9 @@ class AppConfig {
 
     public readonly host = process.env.HOST || "127.0.0.1";
 
+    // body limit for POST /mcp (content is up to 1 MB, JSON escaping can grow it several times):
+    public readonly mcpBodyLimit = "4mb";
+
 }
 
 export const appConfig = new AppConfig();

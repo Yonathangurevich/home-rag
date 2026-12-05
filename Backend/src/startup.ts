@@ -1,4 +1,4 @@
-import { createMcpExpressApp } from "@modelcontextprotocol/sdk/server/express";
+import { localhostHostValidation } from "@modelcontextprotocol/sdk/server/middleware/hostHeaderValidation";
 import { healthController } from "./controllers/health-controller";
 import { mcpController } from "./controllers/mcp-controller";
 import { startChecker } from "./utils/start-checker";
@@ -9,9 +9,14 @@ class StartApp {
 
     // build the server:
     public build(): e.Express {
-        
-        // create mcp app:
-        const server = createMcpExpressApp({ host: appConfig.host });
+
+        // create express app:
+        const server = e();
+
+        // DNS rebinding protection when bound to localhost (a foreign Host header gets 403):
+        if (["127.0.0.1", "localhost", "::1"].includes(appConfig.host)) {
+            server.use(localhostHostValidation());
+        }
 
         // register controllers:
         server.use(healthController.route);

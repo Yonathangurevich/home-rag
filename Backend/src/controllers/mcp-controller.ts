@@ -4,6 +4,7 @@ import { StatusCode } from "../models/enums";
 import { homeRagMcpServer } from "../tools/mcp-server";
 import { errorMessages } from "../utils/error-messages";
 import { securityMiddleware } from "../middleware/security-middleware";
+import { appConfig } from "../utils/app-config";
 
 class McpController {
 
@@ -11,7 +12,8 @@ class McpController {
 
     public constructor() {
         this.route.get("/mcp", securityMiddleware.verifyToken, this.methodNotAllowed);
-        this.route.post("/mcp", securityMiddleware.verifyToken, this.handleMcpRequest);
+        // token is checked first, so the body is only read for authorised callers:
+        this.route.post("/mcp", securityMiddleware.verifyToken, express.json({ limit: appConfig.mcpBodyLimit }), this.handleMcpRequest);
     }
 
     private async handleMcpRequest(request: Request, response: Response): Promise<void> {
