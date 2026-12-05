@@ -205,19 +205,13 @@ Why this order:
   - [ ] The 5 tools are registered through `toolLogger.run`, with agent-ready descriptions and capped outputs (`nextCursor`).
   - [ ] A question set of ~15 real TikTok questions, written **before** tuning: the right page is in the top 5 for ≥ 13. Exact-term queries hit in the top 3. Started in [EVAL-TIKTOK.md](EVAL-TIKTOK.md): 6 owner questions (2026-12-05), one of which (rate limits) has no page yet and must get an honest "not in the docs".
   - [ ] Claude Code connected over the LAN answers 3 real questions with correct URLs.
-- **Tasks** (each ends with Unknown command: "test"
-
-
-Did you mean this?
-  npm test # Test a package
-To see a list of supported npm commands, run:
-  npm help green and one commit ):
-  - [ ] **5.1** Pure  (AD-12): lower-case, split on whitespace, keep , quote each word, join with , max 12 words, empty → . Tests: hostile strings and a 5,000-char string run against a real FTS5 table on  without throwing;  and  still match (15 min)
-  - [ ] **5.2** :  (FTS5  order + ) and  (KNN with the AD-6  source filter), each returning ranked chunk ids. Tests with hand-made vectors and rows, incl. the source filter inside the KNN (15 min)
-  - [ ] **5.3** Pure  (RRF, AD-11) + : validate, resolve the source (unknown → 404 naming the known sources), embed the query, run both sides (top 30 each), merge, return . Keyword side only when the model is unavailable is NOT a fallback: errors stay errors. Tests: a chunk found by both ranks first; vector-only chunk gets a 300-char snippet (15 min)
-  - [ ] **5.4** : ,  (chunks in order, ≤ 40,000 chars per part,  = next ordinal),  (pages, chunks, pendingEmbeddings),  (capped, ). Tests incl. the 187K-char  page read in parts with nothing lost (15 min)
-  - [ ] **5.5** Register , , , ,  through , with agent-ready descriptions (search first, then read the chunk; cite the URL; say "not documented" when nothing relevant is found).  test: 10 tools (15 min)
-  - [ ] **5.6** : runs every question in  (kept as ) through  on the real DB and prints top-5 hit / rank per question. Add ~4 exact-term questions. Baseline before any tuning (15 min)
+- **Tasks** (each ends with `npm test` green and one commit `M5.<n> done: …`):
+  - [ ] **5.1** Pure `buildFtsQuery(text)` (AD-12): lower-case, split on whitespace, keep `[a-z0-9_/.-]`, quote each word, join with `OR`, max 12 words, empty → `null`. Tests: hostile strings and a 5,000-char string run against a real FTS5 table on `:memory:` without throwing; `optimization_goal` and `/adgroup/create/` still match (15 min)
+  - [ ] **5.2** `DocsSearchService`: `keywordSearch(text, sourceId?, k)` (FTS5 `bm25` order + `snippet()`) and `vectorSearch(vector, sourceId?, k)` (KNN with the AD-6 `IN` source filter), each returning ranked chunk ids. Tests with hand-made vectors and rows, incl. the source filter inside the KNN (15 min)
+  - [ ] **5.3** Pure `mergeByRank(lists, k = 60)` (RRF, AD-11) + `searchDocs(query, source?, limit = 8, max 20)`: validate, resolve the source (unknown → 404 naming the known sources), embed the query, run both sides (top 30 each), merge, return `{ chunkId, source, pageTitle, heading, url, snippet, score }`. A model failure stays an error (no silent keyword-only fallback). Tests: a chunk found by both sides ranks first; a vector-only chunk gets a 300-char snippet (15 min)
+  - [ ] **5.4** `DocsReadService`: `getChunk(id)`, `getPage(source, slug, cursor?)` (chunks in order, ≤ 40,000 chars per part, `nextCursor` = next ordinal), `listSources()` (pages, chunks, pendingEmbeddings), `listPages(source, prefix?, cursor?)` (capped, `nextCursor`). Tests incl. the 187K-char `location-ids` page read in parts with nothing lost (15 min)
+  - [ ] **5.5** Register `search_docs`, `get_doc_chunk`, `get_doc_page`, `list_doc_sources`, `list_doc_pages` through `toolLogger.run`, with agent-ready descriptions (search first, then read the chunk; cite the URL; say "not documented" when nothing relevant is found). `tools/list` test: 10 tools (15 min)
+  - [ ] **5.6** `npm run eval`: runs every question in `EVAL-TIKTOK.md` (kept as `src/eval/tiktok-eval.json`) through `searchDocs` on the real DB and prints top-5 hit and rank per question. Add ~4 exact-term questions. Baseline before any tuning (15 min)
   - [ ] **5.7** Claude Code over MCP answers 3 owner questions from the set with correct URLs and honest "not documented" parts; note what to tune (15 min)
 
 ## Milestone 6: rag-tok: slim scraper + sender
