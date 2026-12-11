@@ -1,0 +1,15 @@
+services:
+  # cloudflared (the tunnel for MCP, see M8) is not added yet
+
+  home-rag:
+    build: .
+    image: home-rag:latest
+    container_name: home-rag
+    restart: unless-stopped
+    # secrets (MCP_TOKEN, INGEST_TOKEN) and ENVIRONMENT come from this file, never from the image:
+    env_file: .env
+    ports:
+      - "${HOME_RAG_PORT:-4000}:4000"
+    volumes:
+      # on the NAS, point HOME_RAG_DATA at a shared folder. Copying an existing data/ (rag.db + models/) there skips the model download and the re-embedding:
+      - "${HOME_RAG_DATA:-./data}:/data"
