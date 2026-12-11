@@ -16,7 +16,7 @@
 | **M6** | **rag-tok: slim scraper + sender** | rag-tok on GitHub: scrape + `npm run send` to the NAS, no OpenAI, no secrets | M4 (the ingest contract) |
 | M7 | Docker on the NAS | Container on the NAS, full TikTok ingest, Claude Code connected over LAN/VPN | M5, M6 |
 | M8 | Public access | Cloudflare Tunnel (5th tunnel) + API key; claude.ai and the phone app connected | M7 |
-| M9 | Entries: update and versions | `update_entry`, `list_versions`, `get_version`, `restore_version`, all atomic | M3 |
+| M9 ✅ | Entries: update and versions | `update_entry`, `list_versions`, `get_version`, `restore_version`, all atomic | M3 |
 | M10 | Entries: delete and list | `delete_entry` (soft), `list_entries`. The full entries toolset. | M9 |
 | M11 | Real-use tuning | Tool descriptions tuned from real use, logging reviewed, open issues closed | M8 |
 
@@ -232,7 +232,7 @@ Why this order:
 - **Goal:** the same MCP works from claude.ai and the phone app (AD-14).
 - **Acceptance:** first task checks whether claude.ai and the phone app can send a static header (if not: minimal OAuth for them only); `/mcp` accepts `Authorization: Bearer` or `X-API-KEY`, else `401`; only `/mcp` is public; rate limit on `/mcp`; `/api/docs/*` unreachable from the public hostname; claude.ai and the phone app call `search_docs` for real.
 
-## Milestone 9: Entries: update and versions
+## Milestone 9: Entries: update and versions ✅ (completed 2026-12-11)
 - **Goal:** the full versioning rules from the PRD.
 - **Acceptance:** an update creates version n+1; an old version can be read exactly; a restore creates a new version; an update that fails partway changes nothing.
 

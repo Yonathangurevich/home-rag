@@ -157,6 +157,134 @@ export class EntryService {
         
     }
 
+    public async updateEntry(id: string, patch: { title?: string, description?: string, content?: string, tags?: string[] }): Promise<EntryModel> {
+
+        // at least one field must be given:
+        if (patch.title === undefined && patch.description === undefined && patch.content === undefined && patch.tags === undefined) {
+            throw new ClientError(StatusCode.UnprocessableContent, "Give at least one of title, description, content, tags.");
+        }
+
+        // load the current entry (404 if unknown or deleted):
+        const current = this.getEntry(id);
+
+        // build the new state: the given fields override the current values:
+        const next = {
+            title: patch.title ?? current.title,
+            description: patch.description ?? current.description,
+            content: patch.content ?? current.content
+        };
+
+        // validate the new state:
+        new EntryModel({ ...current, ...next } as EntryModel).validate();
+
+        // resolve the tags (unknown tags fail here, before any embedding):
+        const tags = this.tagService.resolveTags(patch.tags ?? current.tags);
+
+        // take only the names:
+        const tagNames = tags.map(t => t.name);
+
+        // embed the new state before any write:
+        const vector = await this.embedder.embedDocument(next.title, next.description, tagNames);
+
+        this.dal.transaction(() => {
+
+            // re-read the version, another update may have committed while we were embedding:
+            const row = this.dal.executeGet("select current_version from entries where id = ? and deleted_at is null", [id]);
+
+            // the entry may have been deleted meanwhile (throws, so the transaction rolls back):
+            if (!row) {
+                throw new ClientError(StatusCode.NotFound, `ID: ${id} not founded use search_entries to find entries`);
+            }
+
+            // the next version number:
+            const newVersion = row.current_version + 1;
+
+            // update the entries row:
+            this.dal.executeRun(
+                "update entries set title = ?, description = ?, content = ?, current_version = ?, updated_at = datetime('now') where id = ?",
+                [next.title, next.description, next.content, newVersion, id]
+            );
+
+            // replace the entry_tags rows:
+            this.dal.executeRun("delete from entry_tags where entry_id = ?", [id]);
+            for (const tag of tags) {
+                this.dal.executeRun(
+                    "insert into entry_tags (entry_id, tag_id) values (?,?)",
+                    [id, tag.id]
+                );
+            };
+
+            // insert the snapshot of the new version:
+            this.dal.executeRun(
+                "insert into entry_versions (entry_id, version, title, description, content, tags_snapshot) values (?,?,?,?,?,?)",
+                [id, newVersion, next.title, next.description, next.content, JSON.stringify(tagNames)]
+            );
+
+            // replace the vector:
+            this.dal.executeRun("delete from entry_vectors where entry_id = ?", [id]);
+            this.dal.executeRun(
+                "insert into entry_vectors (entry_id, embedding) values (?, ?)",
+                [id, vector]
+            );
+
+        });
+
+        return this.getEntry(id);
+    }
+
+    public listVersions(id: string): { version: number, title: string, created_at: string }[] {
+
+        // the entry must exist and not be deleted (throws 404):
+        this.getEntry(id);
+
+        // all versions, newest first:
+        return this.dal.executeAll(
+            "select version, title, created_at from entry_versions where entry_id = ? order by version desc", [id]
+        );
+    }
+
+    public getVersion(id: string, version: number): { id: string, version: number, title: string, description: string, content: string, tags: string[], created_at: string } {
+
+        // validate the version number:
+        if (!Number.isInteger(version) || version < 1) {
+            throw new ClientError(StatusCode.UnprocessableContent, "version is an integer of 1 or more.");
+        }
+
+        // the entry must exist and not be deleted (throws 404):
+        this.getEntry(id);
+
+        // get the snapshot:
+        const snap = this.dal.executeGet(
+            "select version, title, description, content, tags_snapshot, created_at from entry_versions where entry_id = ? and version = ?",
+            [id, version]
+        );
+
+        // throw if the snapshot is missing:
+        if (!snap) {
+            throw new ClientError(StatusCode.NotFound, `Version ${version} of entry ${id} not found. Use list_versions to see its versions.`);
+        }
+
+        // return the snapshot with tags as an array:
+        return {
+            id,
+            version: snap.version,
+            title: snap.title,
+            description: snap.description,
+            content: snap.content,
+            tags: JSON.parse(snap.tags_snapshot),
+            created_at: snap.created_at
+        };
+    }
+
+    public async restoreVersion(id: string, version: number): Promise<EntryModel> {
+
+        // read the old version (validates id and version):
+        const snap = this.getVersion(id, version);
+
+        // save it as a new version (history is kept):
+        return this.updateEntry(id, { title: snap.title, description: snap.description, content: snap.content, tags: snap.tags });
+    }
+
     // get tag names by entry id:
     private getTagNames(entryId: string): string[] {
         return this.dal.executeAll(

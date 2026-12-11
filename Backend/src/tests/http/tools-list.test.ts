@@ -42,16 +42,37 @@ async function listTools(url: string): Promise<any> {
     return JSON.parse(text);
 }
 
-test("tools/list returns all ten tools", async (t) => {
+test("tools/list returns all fourteen tools", async (t) => {
     const app = await spawnApp();
     t.after(() => app.close());
 
     const body = await listTools(app.url);
     const names = body.result.tools.map((tool: { name: string }) => tool.name).sort();
     assert.deepEqual(names, [
-        "add_tag", "get_doc_chunk", "get_doc_page", "get_entry", "list_doc_pages",
-        "list_doc_sources", "list_tags", "save_entry", "search_docs", "search_entries"
+        "add_tag", "get_doc_chunk", "get_doc_page", "get_entry", "get_version", "list_doc_pages",
+        "list_doc_sources", "list_tags", "list_versions", "restore_version", "save_entry",
+        "search_docs", "search_entries", "update_entry"
     ]);
+});
+
+test("versioning tools declare their required inputs", async (t) => {
+    const app = await spawnApp();
+    t.after(() => app.close());
+
+    const body = await listTools(app.url);
+    const tools = body.result.tools as { name: string, inputSchema: { required?: string[] } }[];
+
+    const update = tools.find(tool => tool.name === "update_entry")!;
+    assert.deepEqual(update.inputSchema.required, ["id"]);
+
+    const versions = tools.find(tool => tool.name === "list_versions")!;
+    assert.deepEqual(versions.inputSchema.required, ["id"]);
+
+    const version = tools.find(tool => tool.name === "get_version")!;
+    assert.deepEqual([...(version.inputSchema.required ?? [])].sort(), ["id", "version"]);
+
+    const restore = tools.find(tool => tool.name === "restore_version")!;
+    assert.deepEqual([...(restore.inputSchema.required ?? [])].sort(), ["id", "version"]);
 });
 
 test("docs tools declare their required inputs", async (t) => {
