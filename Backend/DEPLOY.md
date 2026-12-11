@@ -98,6 +98,51 @@ curl -H "Authorization: Bearer <INGEST_TOKEN>" http://127.0.0.1:4000/api/docs/st
 
 Use the same host and port as your setup. The answer shows how far the embedding has got.
 
+## Public access (claude.ai, phone)
+
+This adds a Cloudflare Tunnel in front of `/mcp` only. claude.ai and the phone app can then reach the MCP server. Nothing else is public.
+
+1. In Cloudflare Zero Trust, go to Networks → Tunnels and create a tunnel (type cloudflared). Copy its token into `.env`:
+
+   ```
+   TUNNEL_TOKEN=<the token from Cloudflare>
+   ```
+
+2. In the same tunnel, add a public hostname, for example `rag.<your-domain>`:
+   - Path: `^/mcp`
+   - Service: `HTTP`, URL `home-rag:4000`
+
+3. Start the app with the tunnel:
+
+   ```
+   docker compose --profile public up -d
+   ```
+
+4. Test from outside your network (a phone on mobile data is enough):
+
+   ```
+   curl -i -X POST https://rag.<your-domain>/mcp
+   ```
+
+   The answer must be `401`. The app checks the key first.
+
+   ```
+   curl -i https://rag.<your-domain>/health
+   curl -i https://rag.<your-domain>/api/docs/status
+   ```
+
+   Both must be `404`. Cloudflare does not route them, so they never reach the app.
+
+5. In claude.ai, go to Settings → Connectors → Add custom connector. Enter the URL `https://rag.<your-domain>/mcp`.
+   - Authentication: API key, with the request header `x-api-key` and the value `MCP_TOKEN`.
+   - Or use the header `authorization` with the value `Bearer <MCP_TOKEN>`.
+
+6. The connector is then available in the Claude apps (phone too) signed in to the same account.
+
+Notes:
+- `/mcp` is rate limited: `MCP_RATE_LIMIT` calls per minute per caller (default 120). Set it in `.env` if you need another value.
+- `/api/docs` (the ingest and status endpoints, `INGEST_TOKEN`) is LAN only. It is not in the tunnel.
+
 ## Troubleshooting
 
 - The container restarts or exits: run `docker compose logs`. A missing or short token stops the app at start.

@@ -1,6 +1,4 @@
 services:
-  # cloudflared (the tunnel for MCP, see M8) is not added yet
-
   home-rag:
     build: .
     image: home-rag:latest
@@ -13,3 +11,19 @@ services:
     volumes:
       # on the NAS, point HOME_RAG_DATA at a shared folder. Copying an existing data/ (rag.db + models/) there skips the model download and the re-embedding:
       - "${HOME_RAG_DATA:-./data}:/data"
+
+  # public access for claude.ai and the phone app (M8):
+  # it only starts with `docker compose --profile public up -d`.
+  # TUNNEL_TOKEN goes in .env (copied from the Cloudflare tunnel page).
+  # In the Cloudflare dashboard the public hostname points to http://home-rag:4000 with path `mcp` only,
+  # so /api/docs and the other routes stay unreachable from the internet.
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: home-rag-tunnel
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      - TUNNEL_TOKEN=${TUNNEL_TOKEN}
+    depends_on:
+      - home-rag
+    profiles: ["public"]

@@ -27,6 +27,12 @@ class AppConfig {
 
     public readonly host = process.env.HOST || "127.0.0.1";
 
+    // requests per caller per window on POST /mcp: one agent session makes far fewer than 120 calls a minute; the limit slows key guessing and runaway loops:
+    public readonly mcpRateLimit = Number(process.env.MCP_RATE_LIMIT) || 120;
+
+    // the rate limit window for /mcp, one minute:
+    public readonly mcpRateWindowMs = 60000;
+
     // body limit for POST /mcp (content is up to 1 MB, JSON escaping can grow it several times):
     public readonly mcpBodyLimit = "4mb";
 

@@ -4,6 +4,7 @@ import { StatusCode } from "../models/enums";
 import { homeRagMcpServer } from "../tools/mcp-server";
 import { errorMessages } from "../utils/error-messages";
 import { securityMiddleware } from "../middleware/security-middleware";
+import { mcpRateLimiter } from "../middleware/rate-limit-middleware";
 import { appConfig } from "../utils/app-config";
 
 class McpController {
@@ -11,9 +12,10 @@ class McpController {
     public route: Router = express.Router();
 
     public constructor() {
-        this.route.get("/mcp", securityMiddleware.verifyToken, this.methodNotAllowed);
-        // token is checked first, so the body is only read for authorised callers:
-        this.route.post("/mcp", securityMiddleware.verifyToken, express.json({ limit: appConfig.mcpBodyLimit }), this.handleMcpRequest);
+        // rate limit is checked first, so failed key guesses count too:
+        this.route.get("/mcp", mcpRateLimiter.middleware, securityMiddleware.verifyToken, this.methodNotAllowed);
+        // token is checked before the body is read, so the body is only read for authorised callers:
+        this.route.post("/mcp", mcpRateLimiter.middleware, securityMiddleware.verifyToken, express.json({ limit: appConfig.mcpBodyLimit }), this.handleMcpRequest);
     }
 
     private async handleMcpRequest(request: Request, response: Response): Promise<void> {
