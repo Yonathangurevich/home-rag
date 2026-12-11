@@ -285,6 +285,48 @@ export class EntryService {
         return this.updateEntry(id, { title: snap.title, description: snap.description, content: snap.content, tags: snap.tags });
     }
 
+    public deleteEntry(id: string): { id: string, deleted: true } {
+
+        // the entry must exist and not be deleted (throws 404):
+        this.getEntry(id);
+
+        this.dal.transaction(() => {
+
+            // soft delete: set deleted_at, the row and its versions stay in the DB:
+            this.dal.executeRun("update entries set deleted_at = datetime('now') where id = ? and deleted_at is null", [id]);
+
+            // remove the vector, so the entry can never be found by search:
+            this.dal.executeRun("delete from entry_vectors where entry_id = ?", [id]);
+
+        });
+
+        return { id, deleted: true };
+    }
+
+    public listEntries(tag?: string): { id: string, title: string, description: string, tags: string[], current_version: number, updated_at: string }[] {
+
+        // resolve the tag first, so an unknown tag fails with 422:
+        const resolvedTag: TagModel | undefined = tag ? this.tagService.resolveTags([tag])[0] : undefined;
+
+        // get the entries, newest change first, optionally only those with the tag:
+        const rows: { id: string, title: string, description: string, current_version: number, updated_at: string }[] = resolvedTag ? this.dal.executeAll(
+            "select id, title, description, current_version, updated_at from entries where deleted_at is null and id in (select et.entry_id from entry_tags et join tags t on t.id = et.tag_id where t.name = ?) order by updated_at desc, title",
+            [resolvedTag.name]
+        ) : this.dal.executeAll(
+            "select id, title, description, current_version, updated_at from entries where deleted_at is null order by updated_at desc, title"
+        );
+
+        // add the tag names of each entry:
+        return rows.map(row => ({
+            id: row.id,
+            title: row.title,
+            description: row.description,
+            tags: this.getTagNames(row.id),
+            current_version: row.current_version,
+            updated_at: row.updated_at
+        }));
+    }
+
     // get tag names by entry id:
     private getTagNames(entryId: string): string[] {
         return this.dal.executeAll(

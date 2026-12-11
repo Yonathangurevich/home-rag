@@ -42,17 +42,31 @@ async function listTools(url: string): Promise<any> {
     return JSON.parse(text);
 }
 
-test("tools/list returns all fourteen tools", async (t) => {
+test("tools/list returns all sixteen tools", async (t) => {
     const app = await spawnApp();
     t.after(() => app.close());
 
     const body = await listTools(app.url);
     const names = body.result.tools.map((tool: { name: string }) => tool.name).sort();
     assert.deepEqual(names, [
-        "add_tag", "get_doc_chunk", "get_doc_page", "get_entry", "get_version", "list_doc_pages",
-        "list_doc_sources", "list_tags", "list_versions", "restore_version", "save_entry",
+        "add_tag", "delete_entry", "get_doc_chunk", "get_doc_page", "get_entry", "get_version", "list_doc_pages",
+        "list_doc_sources", "list_entries", "list_tags", "list_versions", "restore_version", "save_entry",
         "search_docs", "search_entries", "update_entry"
     ]);
+});
+
+test("delete_entry and list_entries declare their required inputs", async (t) => {
+    const app = await spawnApp();
+    t.after(() => app.close());
+
+    const body = await listTools(app.url);
+    const tools = body.result.tools as { name: string, inputSchema: { required?: string[] } }[];
+
+    const del = tools.find(tool => tool.name === "delete_entry")!;
+    assert.deepEqual(del.inputSchema.required, ["id"]);
+
+    const list = tools.find(tool => tool.name === "list_entries")!;
+    assert.deepEqual([...(list.inputSchema.required ?? [])], []);
 });
 
 test("versioning tools declare their required inputs", async (t) => {

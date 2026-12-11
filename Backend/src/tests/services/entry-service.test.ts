@@ -413,3 +413,98 @@ test("restoreVersion creates a new version with the old state and keeps the hist
     assert.deepEqual(service.getVersion(saved.id, 2), v2);
     assert.deepEqual(service.listVersions(saved.id).map(v => v.version), [3, 2, 1]);
 });
+
+// delete and list (M10): the soft delete rules from the PRD
+
+test("deleteEntry hides the entry from search, list, get, update and versions", async () => {
+    const vectors: Record<string, Float32Array> = { A: vec(1,0), B: vec(0,1) };
+    const { service, tagService } = setup(async (title) => vectors[title], async () => vec(1,0));
+    tagService.addTag("code-template");
+    const a = await service.saveEntry({ ...input, title: "A", tags: ["prompt", "code-template"] });
+    await service.saveEntry({ ...input, title: "B" });
+
+    assert.deepEqual(service.deleteEntry(a.id), { id: a.id, deleted: true });
+
+    // limit 1: A is the nearest vector to the query, so this only passes if its vector is really gone:
+    assert.deepEqual((await service.searchEntries("query", undefined, 1)).map(r => r.title), ["B"]);
+    assert.deepEqual(await service.searchEntries("query", "code-template"), []);
+    assert.deepEqual(service.listEntries().map(e => e.title), ["B"]);
+    assert.deepEqual(service.listEntries("code-template"), []);
+    assert.throws(() => service.getEntry(a.id), isNotFound);
+    await assert.rejects(service.updateEntry(a.id, { title: "X" }), isNotFound);
+    assert.throws(() => service.listVersions(a.id), isNotFound);
+    assert.throws(() => service.getVersion(a.id, 1), isNotFound);
+    assert.throws(() => service.deleteEntry(a.id), isNotFound);
+});
+
+test("deleteEntry keeps the entry, tag and version rows and removes only the vector", async () => {
+    const { service, dal, counts } = setup();
+    const saved = await service.saveEntry(input);
+
+    service.deleteEntry(saved.id);
+
+    assert.deepEqual(counts(), [1, 1, 1, 0]);
+    assert.notEqual(dal.executeGet("select deleted_at from entries where id = ?", [saved.id]).deleted_at, null);
+});
+
+test("deleteEntry unknown id is 404 and writes nothing", async () => {
+    const { service, counts } = setup();
+    await service.saveEntry(input);
+    const before = counts();
+
+    assert.throws(() => service.deleteEntry("nope"), isNotFound);
+
+    assert.deepEqual(counts(), before);
+});
+
+test("listEntries returns live entries with tags and current_version", async () => {
+    const { service, tagService } = setup();
+    tagService.addTag("code-template");
+    const a = await service.saveEntry({ ...input, title: "A", tags: ["prompt", "code-template"] });
+    await service.saveEntry({ ...input, title: "B" });
+    const c = await service.saveEntry({ ...input, title: "C" });
+    await service.updateEntry(a.id, { description: "D2" });
+    service.deleteEntry(c.id);
+
+    const list = service.listEntries();
+    assert.deepEqual(list.map(e => e.title).sort(), ["A", "B"]);
+    const first = list.find(e => e.title === "A")!;
+    assert.deepEqual(Object.keys(first).sort(), ["current_version", "description", "id", "tags", "title", "updated_at"]);
+    assert.equal(first.current_version, 2);
+    assert.equal(first.description, "D2");
+    assert.deepEqual(first.tags, ["code-template", "prompt"]);
+    assert.equal(list.find(e => e.title === "B")!.current_version, 1);
+});
+
+test("listEntries tag filter is exact", async () => {
+    const { service, tagService } = setup();
+    tagService.addTag("code-template");
+    await service.saveEntry({ ...input, title: "A", tags: ["prompt", "code-template"] });
+    await service.saveEntry({ ...input, title: "B" });
+
+    assert.deepEqual(service.listEntries("code-template").map(e => e.title), ["A"]);
+    assert.deepEqual(service.listEntries("code-template")[0].tags, ["code-template", "prompt"]);
+    assert.deepEqual(service.listEntries("prompt").map(e => e.title).sort(), ["A", "B"]);
+});
+
+test("listEntries existing tag with no entries is [], unknown tag is 422", async () => {
+    const { service, tagService } = setup();
+    tagService.addTag("code-template");
+    await service.saveEntry(input);
+
+    assert.deepEqual(service.listEntries("code-template"), []);
+    assert.throws(() => service.listEntries("nope"), isUnprocessable);
+});
+
+test("listEntries orders by updated_at, newest first", async () => {
+    const { service, dal } = setup();
+    const a = await service.saveEntry({ ...input, title: "A" });
+    const b = await service.saveEntry({ ...input, title: "B" });
+    dal.executeRun("update entries set updated_at = '2000-01-01 00:00:00' where id = ?", [a.id]);
+    dal.executeRun("update entries set updated_at = '2000-01-02 00:00:00' where id = ?", [b.id]);
+    assert.deepEqual(service.listEntries().map(e => e.title), ["B", "A"]);
+
+    // updating A makes it the newest change, so it moves to the top:
+    await service.updateEntry(a.id, { title: "A" });
+    assert.deepEqual(service.listEntries().map(e => e.title), ["A", "B"]);
+});

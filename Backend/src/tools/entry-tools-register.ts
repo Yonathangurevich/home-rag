@@ -126,6 +126,36 @@ class EntryToolsRegister {
         server.registerTool(name, config, restoreVersion);
     }
 
+    public registerDeleteEntryTool(server: McpServer): void {
+        const name = "delete_entry";
+        const config = {
+            description: "Delete a saved entry. It disappears from search_entries, list_entries and get_entry. " +
+            "Its rows and versions are kept in the database, but there is no undelete tool, so delete only when the user asks for it. " +
+            "Returns { id, deleted: true }.",
+
+            inputSchema: z.object({
+                id: z.string().describe("Entry id")
+            })
+        }
+        const deleteEntry = (args: { id: string }) => toolLogger.run(name, () => entryService.deleteEntry(args.id));
+        server.registerTool(name, config, deleteEntry);
+    }
+
+    public registerListEntriesTool(server: McpServer): void {
+        const name = "list_entries";
+        const config = {
+            description: "List saved entries (no content), newest change first: [{ id, title, description, tags, current_version, updated_at }]. " +
+            "Optional tag lists only entries with that existing tag. " +
+            "Use it to browse; to find something by meaning, search_entries is better; to read one, get_entry.",
+
+            inputSchema: z.object({
+                tag: z.string().optional().describe("Optional: only entries with this existing tag")
+            })
+        }
+        const listEntries = (args: { tag?: string }) => toolLogger.run(name, () => entryService.listEntries(args.tag));
+        server.registerTool(name, config, listEntries);
+    }
+
 }
 
 export const entryToolsRegister = new EntryToolsRegister();

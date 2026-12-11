@@ -17,7 +17,7 @@
 | M7 | Docker on the NAS | Container on the NAS, full TikTok ingest, Claude Code connected over LAN/VPN | M5, M6 |
 | M8 | Public access | Cloudflare Tunnel (5th tunnel) + API key; claude.ai and the phone app connected | M7 |
 | M9 ✅ | Entries: update and versions | `update_entry`, `list_versions`, `get_version`, `restore_version`, all atomic | M3 |
-| M10 | Entries: delete and list | `delete_entry` (soft), `list_entries`. The full entries toolset. | M9 |
+| M10 ✅ | Entries: delete and list | `delete_entry` (soft), `list_entries`. The full entries toolset. | M9 |
 | M11 | Real-use tuning | Tool descriptions tuned from real use, logging reviewed, open issues closed | M8 |
 
 > **Changed 2026-12-05 (approved):** documentation sources were added (PRD §9, ARCHITECTURE §10). The old M4/M5 (versions, delete) move to M9/M10, because the TikTok docs need neither. The old M6/M7 become M7/M11, and public access (M8) is new.
@@ -236,7 +236,7 @@ Why this order:
 - **Goal:** the full versioning rules from the PRD.
 - **Acceptance:** an update creates version n+1; an old version can be read exactly; a restore creates a new version; an update that fails partway changes nothing.
 
-## Milestone 10: Entries: delete and list
+## Milestone 10: Entries: delete and list ✅ (completed 2026-12-11)
 - **Goal:** the entries toolset is complete.
 - **Acceptance:** a deleted entry is hidden from search, list and get, and its rows still exist; `list_entries` filters by tag.
 

@@ -23,6 +23,8 @@ class HomeRagMcpServer {
         entryToolsRegister.registerListVersionsTool(mcpServer);
         entryToolsRegister.registerGetVersionTool(mcpServer);
         entryToolsRegister.registerRestoreVersionTool(mcpServer);
+        entryToolsRegister.registerDeleteEntryTool(mcpServer);
+        entryToolsRegister.registerListEntriesTool(mcpServer);
         docsToolsRegister.registerSearchDocsTool(mcpServer);
         docsToolsRegister.registerGetDocChunkTool(mcpServer);
         docsToolsRegister.registerGetDocPageTool(mcpServer);
