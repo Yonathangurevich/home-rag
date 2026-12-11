@@ -214,15 +214,15 @@ Why this order:
   - [x] **5.6** `npm run eval`: runs every question in `EVAL-TIKTOK.md` (kept as `src/eval/tiktok-eval.json`) through `searchDocs` on the real DB and prints top-5 hit and rank per question. Add ~4 exact-term questions. Baseline before any tuning (15 min)
   - [x] **5.7** Claude Code over MCP answers 3 owner questions from the set with correct URLs and honest "not documented" parts; note what to tune (15 min)
 
-## Milestone 6: rag-tok: slim scraper + sender
+## Milestone 6: rag-tok: slim scraper + sender ✅ (completed 2026-12-11; eval target not met, carried to M11)
 - **Goal:** the scraper project only scrapes and sends; it lives on GitHub with no secrets.
 - **Acceptance:**
-  - [ ] OpenAI, LlamaIndex, `pg`, the Express query route and the Frontend are removed; `npm run scrape` still matches the saved pages.
-  - [ ] `npm run send` posts `data/pages` in batches (≤ 50 pages / 5 MB), retries a failed batch, prints the server's counts, and is safe to re-run.
-  - [ ] After the rescrape, re-send all pages and re-run `npm run eval`: target 13/15 in the top 5 (carried from M5).
-  - [ ] The scraper follows the real link of each sidebar item, not a URL built from the title: today 45 repeated titles ("Overview", "FAQs", "Authentication", "Rate limits", …) hide the section-specific pages (e.g. the Accounts API rate limits). The 101 pages that came back empty are retried and the rest explained (EVAL-TIKTOK.md note).
-  - [ ] No secret anywhere in the history: `.env.example` holds placeholders only; the leaked Railway password is rotated or the DB deleted.
-  - [ ] Pushed to `github.com/Yonathangurevich/rag-tok`; the README documents the ingest contract.
+  - [x] OpenAI, LlamaIndex, `pg`, the Express query route and the Frontend are removed; `npm run scrape` still matches the saved pages.
+  - [x] `npm run send` posts `data/pages` in batches (≤ 50 pages / 5 MB), retries a failed batch, prints the server's counts, and is safe to re-run.
+  - [ ] *(carried to M11)* After the rescrape, re-send all pages and re-run `npm run eval`: target 13/15 in the top 5 (carried from M5). Result: **9/15** on 1,260 pages; the misses are follow-up questions that do not name the API family, and the new corpus has near-identical pages in other families. The same questions with the family named hit 5/5 (EVAL-TIKTOK.md).
+  - [x] The scraper follows the real link of each sidebar item, not a URL built from the title: today 45 repeated titles ("Overview", "FAQs", "Authentication", "Rate limits", …) hide the section-specific pages (e.g. the Accounts API rate limits). The 101 pages that came back empty are retried and the rest explained (EVAL-TIKTOK.md note). Result: 1,260 pages, 0 empty, 0 failed; only the "Ads" folder item has no page. One item ("Get partners by an asset") opens v2.0; it is scraped at v1.3.
+  - [x] No secret anywhere in the history: `.env.example` holds placeholders only; the leaked Railway password is rotated or the DB deleted (the owner deleted the Railway DB).
+  - [x] Pushed to `github.com/Yonathangurevich/rag-tok`; the README documents the ingest contract.
 
 ## Milestone 7: Docker on the NAS
 - **Goal:** the service runs on the NAS 24/7 with the TikTok docs fully embedded.

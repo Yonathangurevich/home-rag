@@ -12,6 +12,7 @@ class DocsToolsRegister {
             description: "Search scraped documentation (e.g. the TikTok Business API docs) by meaning and by exact terms at the same time. " +
             "Use it for any question about an API the docs cover. " +
             "Write query as the question in plain words and include exact names you know (endpoint paths like /business/comment/list/, field names like optimization_goal). " +
+            "Make query self-contained: name the API family (e.g. Accounts API, Marketing API, Business Messaging API) and the object, never a follow-up like \"that reply\", because several families have near-identical pages. " +
             "Optional source limits the search to one documentation source (see list_doc_sources). " +
             "limit is 1-20, default 8. " +
             "Returns [{ chunkId, source, pageTitle, heading, url, snippet, score }] best first; " +
